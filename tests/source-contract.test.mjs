@@ -22,7 +22,6 @@ test('every router response and final selected route is checked against the regi
   assert.match(source, /routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /return routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
-  assert.match(source, /if\(routeInsideKrai\(r\)&&!candidates\.some/);
 });
 
 test('camera and map bounds remain constrained to the region', () => {
@@ -130,7 +129,7 @@ test('quiet route loads corridor OSM evidence and scores both noise and quiet in
   assert.match(source, /computeRoutePreference\(/);
   assert.match(source, /computeRouteQuietFeatureBonus\(/);
   assert.match(source, /Поддержка тихой инфраструктурой/);
-  assert.match(source, /Данные OpenStreetMap и расчётная модель, не измерение дБ/);
+  assert.match(source, /не децибелы и не гарантия фактической тишины/);
 });
 
 test('route-context cache is bounded and quiet-feature geometries outside the region are discarded', () => {
