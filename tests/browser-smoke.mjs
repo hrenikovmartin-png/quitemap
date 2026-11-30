@@ -236,7 +236,7 @@ try {
     const routeData = { distance: 1500, duration: 1000, geometry: { type: 'LineString', coordinates: [start, end] }, legs: [] };
     const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.0024];
     const alternative = { distance: 1570, duration: 1050, geometry: { type: 'LineString', coordinates: [start, mid, end] }, legs: [] };
-    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: body.alternates ? [routeData, alternative] : [routeData] }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: [routeData] }) });
   });
   await page.click('#resetBtn');
   await page.fill('#searchInput', 'TEST_START');
@@ -257,6 +257,7 @@ try {
     title: document.getElementById('routeTitle')?.textContent || '',
     status: document.getElementById('mapStatus')?.textContent || '',
     distance: document.getElementById('distance')?.textContent || '',
+    description: document.getElementById('routeDesc')?.textContent || '',
     toast: document.getElementById('toast')?.textContent || ''
   }));
   if (!fallbackResult.title.includes('Кратчайший пеший маршрут') || !fallbackResult.status.includes('Построен кратчайший пеший маршрут') || !fallbackResult.distance || !fallbackResult.description.toLowerCase().includes('более спокойный вариант может заметно отличаться')) {
