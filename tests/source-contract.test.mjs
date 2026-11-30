@@ -214,9 +214,9 @@ test('stopping GPS navigation invalidates an in-flight automatic reroute', () =>
 });
 
 test('walking route provider retries and OSM enrichment have bounded deadlines', () => {
-  assert.match(source, /AbortSignal\.timeout\(10000\)/);
-  assert.match(source, /AbortSignal\.timeout\(14000\)/);
-  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),8000\)/);
+  assert.match(source, /const deadline=Date\.now\(\)\+24000/);\n  assert.match(source, /AbortSignal\.timeout\(remaining\(body\.alternative_routes\?8000:6500\)\)/);
+  assert.match(source, /AbortSignal\.timeout\(remaining\(8000\)\)/);
+  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),5500\)/);
   assert.match(source, /if\(alternatives\)\{\s*attempts\.push\(\{\.\.\.baseBody,alternative_routes:/);
   assert.match(source, /if\(!attempts\.length\|\|alternatives\|\|polygons\)attempts\.push\(baseBody\)/);
   assert.match(source, /const contextPromise=quiet\?loadRouteContext\(a,b\)\.catch/);
@@ -228,7 +228,7 @@ test('walking route provider retries and OSM enrichment have bounded deadlines',
   assert.match(source, /catch\(e\)\{if\(!isCurrent\(\)\)return;console\.error\(e\)/);
   assert.match(source, /if\(buildId===routeBuildSequence\)\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)/);
-  assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);
+  assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);\n  assert.doesNotMatch(source, /AbortSignal\.timeout\(10000\)/);\n  assert.doesNotMatch(source, /AbortSignal\.timeout\(14000\)/);
 });
 
 
@@ -249,4 +249,11 @@ test('quiet-route explanation uses the same route-wide score as candidate select
   assert.match(source, /function routeNoiseExplanation\(base,chosen\)[\s\S]*?const evaluate=route=>computeRoutePreference/);
   assert.match(source, /const improvement=before\.score-after\.score/);
   assert.doesNotMatch(source, /item\.before<380&&item\.after-item\.before>45/);
+});
+
+
+test('recommended pedestrian routes are not falsely labelled as mathematically shortest', () => {
+  assert.match(source, /preference:'recommended'/);
+  assert.match(source, /Обычный пеший маршрут/);
+  assert.doesNotMatch(source, /Кратчайший пеший маршрут/);
 });
