@@ -148,7 +148,7 @@ test('all selected route candidates remain subject to the existing exact regiona
 
 
 test('failed route-corridor lookup cannot reuse stale automatic noise features from another route', () => {
-  assert.match(source, /routeQuietFeatures=quietFeatures\.filter\(feature=>minDistanceToReportsForOne\(\[\[a\.lng,a\.lat\],\[b\.lng,b\.lat\]\],feature\)<500\)/);
+  assert.match(source, /routeQuietFeatures=quietFeatures\.filter\(feature=>minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)<500\)/);
   assert.match(source, /autoReports=\[\];\s*drawReports\(\);\s*toast\('Данные OSM для этого коридора недоступны/);
 });
 
@@ -205,6 +205,12 @@ test('quiet-route detour limits keep the direct-distance value in scope with or 
   assert.match(source, /const high=Number\(\$\('sensitivity'\)\.value\)===3;const maxDetour=directM/);
 });
 
+
+
+test('stopping GPS navigation invalidates an in-flight automatic reroute', () => {
+  assert.match(source, /async function rerouteFromCurrent\(lat,lon\)[\s\S]*?await buildRoute\(!!oldRoute\.quiet,\(\)=>navActive&&navSession===session\)/);
+  assert.match(source, /function stopNavigation\(\)\{\s*navSession\+\+;navActive=false/);
+});
 
 test('walking route provider retries and OSM enrichment have bounded deadlines', () => {
   assert.match(source, /AbortSignal\.timeout\(10000\)/);
