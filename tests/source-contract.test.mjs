@@ -230,7 +230,8 @@ test('walking route provider retries and OSM enrichment have bounded deadlines',
   assert.match(source, /if\(buildId===routeBuildSequence\)\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);
-  assert.doesNotMatch(source, /AbortSignal\.timeout\(10000\)/);\n  assert.doesNotMatch(source, /AbortSignal\.timeout\(14000\)/);
+  assert.doesNotMatch(source, /AbortSignal\.timeout\(10000\)/);
+  assert.doesNotMatch(source, /AbortSignal\.timeout\(14000\)/);
 });
 
 
