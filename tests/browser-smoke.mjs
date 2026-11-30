@@ -234,7 +234,7 @@ try {
   returnSingleOrsRoute = true;
   const waypointsBeforeSingleRoute = waypointRequestCount;
   await page.click('#quietBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Построен кратчайший пеший маршрут'), { timeout: 15000 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Построен обычный пеший маршрут'), null, { timeout: 15000 });
   const singleRouteTitle = await page.locator('#routeTitle').textContent();
   if (singleRouteTitle !== 'Обычный пеший маршрут' || waypointRequestCount !== waypointsBeforeSingleRoute) {
     throw new Error('Single-route provider result triggered a speculative detour or false quiet label: ' + JSON.stringify({ singleRouteTitle, waypointRequestCount, waypointsBeforeSingleRoute }));
