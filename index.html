@@ -252,11 +252,17 @@ async function getFootRoute(coords,{alternatives=false}={}) {
     const request=async body=>fetch(endpoint,{method:'POST',headers:{'Authorization':orsKey,'Content-Type':'application/json','Accept':'application/geo+json, application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
     const baseBody={coordinates:coords,instructions:true,preference:'recommended'};
     const attempts=[];
-    if(alternatives){attempts.push({...baseBody,alternative_routes:{target_count:3,weight_factor:1.4,share_factor:0.6},...(polygons?{options:{avoid_polygons:polygons}}:{})});}
-    // Keep provider retries bounded: one alternative request, then one plain walking request.
-    // Repeating several combinations of avoid-polygons and alternatives can stall routing for minutes.
-    if(polygons||alternatives)attempts.push(baseBody);
-    else if(polygons)attempts.push({...baseBody,options:{avoid_polygons:polygons}});
+    // Ask ORS for alternatives first when quiet routing needs candidates. For a regular
+    // walking route, always send one plain request; previously this array could be empty,
+    // silently skipping the configured ORS provider.
+    if(alternatives){
+      attempts.push({...baseBody,alternative_routes:{target_count:3,weight_factor:1.4,share_factor:0.6},...(polygons?{options:{avoid_polygons:polygons}}:{})});
+    }else if(polygons){
+      attempts.push({...baseBody,options:{avoid_polygons:polygons}});
+    }
+    // A bounded plain walking request is the fallback if the constrained/alternative
+    // request fails. Do not retry the same body twice.
+    if(!attempts.length||alternatives||polygons)attempts.push(baseBody);
     for(const body of attempts){
       try{
         const res=await request(body);
@@ -426,11 +432,15 @@ async function buildRoute(quiet,guard=null){
  try{
   const a=points[0],b=points[1],start=[a.lng,a.lat],finish=[b.lng,b.lat];
   let chosen,base,detour=0,quietSelected=false;
+  // Fetch OSM context in parallel with the base route so the user does not wait
+  // for two independent network operations one after another.
+  const contextPromise=quiet?loadRouteContext(a,b).catch(error=>({__error:error})):null;
   base=await getFootRoute([start,finish],{alternatives:quiet});
   if(quiet){
    setStatus('Анализируем тихие улицы, зелёные зоны и потенциальный шум…');
    try{
-    const context=await loadRouteContext(a,b);
+    const context=await contextPromise;
+    if(context?.__error)throw context.__error;
     if(!context.quietFeatures.length&&!context.noiseSources.length)toast('В коридоре маршрута не найдены подходящие объекты OSM; используем доступные отметки и эвристику.');
    }catch(error){
     routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne([[a.lng,a.lat],[b.lng,b.lat]],feature)<500);
