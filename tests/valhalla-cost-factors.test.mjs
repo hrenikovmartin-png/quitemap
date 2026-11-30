@@ -58,3 +58,13 @@ test('routingGeometry takes precedence over display-simplified geometry', () => 
   }]);
   assert.deepEqual(factors[0].geometry.coordinates, raw);
 });
+
+
+test('display geometry is not used for graph matching when raw routing geometry was rejected', () => {
+  const factors = buildValhallaCostFactors([{
+    kind: 'noise', tags: { highway: 'primary' },
+    geometry: [[38.9, 45], [38.91, 45.01]],
+    routingGeometry: null
+  }]);
+  assert.deepEqual(factors, []);
+});
