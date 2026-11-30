@@ -210,7 +210,11 @@ test('walking route provider retries and OSM enrichment have bounded deadlines',
   assert.match(source, /AbortSignal\.timeout\(10000\)/);
   assert.match(source, /AbortSignal\.timeout\(14000\)/);
   assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),8000\)/);
-  assert.match(source, /one alternative request, then one plain walking request/);
+  assert.match(source, /if\(alternatives\)\{\s*attempts\.push\(\{\.\.\.baseBody,alternative_routes:/);
+  assert.match(source, /if\(!attempts\.length\|\|alternatives\|\|polygons\)attempts\.push\(baseBody\)/);
+  assert.match(source, /const contextPromise=quiet\?loadRouteContext\(a,b\)\.catch/);
+  assert.match(source, /const quietFeaturesForRoute=split\.quietFeatures\.slice\(0,100\)/);
+  assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);
 });
