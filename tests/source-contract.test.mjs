@@ -167,7 +167,8 @@ test('quiet-only OSM corridor data is included in the route explanation', () => 
 });
 
 test('candidate scoring uses simplified route geometry for both noise and quiet-feature distances', () => {
-  assert.match(source, /computeRoutePreference\(compact,\[\.\.\.reports,\.\.\.autoReports\],routeQuietFeatures,\(sample,feature\)=>minDistanceToReportsForOne\(sample,feature\)/);\n  assert.match(source, /computeRouteQuietFeatureBonus\(coords,routeQuietFeatures,\(sample,feature\)=>minDistanceToReportsForOne\(sample,feature\)/);
+  assert.match(source, /computeRoutePreference\(compact,\[\.\.\.reports,\.\.\.autoReports\],routeQuietFeatures,\(sample,feature\)=>minDistanceToReportsForOne\(sample,feature\)/);
+  assert.match(source, /computeRouteQuietFeatureBonus\(coords,routeQuietFeatures,\(sample,feature\)=>minDistanceToReportsForOne\(sample,feature\)/);
 });
 
 
