@@ -418,7 +418,7 @@ function qwScore(coords){
  const rs=[...reports,...autoReports];let el=document.getElementById('qwScore');if(!el){el=document.createElement('div');el.id='qwScore';$('routeDesc').after(el)}
  const idx=rs.length?computeQuietnessScore(coords,rs,minDistanceToReportsForOne):null;
  const compact=simplifyNoiseGeometry(coords,120,12);
- const quietBonus=routeQuietFeatures.length?computeRouteQuietFeatureBonus(coords,routeQuietFeatures,(_,feature)=>minDistanceToReportsForOne(compact,feature),Number($('sensitivity').value)):null;
+ const quietBonus=routeQuietFeatures.length?computeRouteQuietFeatureBonus(coords,routeQuietFeatures,(sample,feature)=>minDistanceToReportsForOne(sample,feature),Number($('sensitivity').value)):null;
  if(idx===null&&quietBonus===null){el.innerHTML='<div class="qs-t">Индекс тишины: недостаточно данных. Попробуйте загрузить объекты OSM для этого маршрута.</div>';return}
  const rows=[];
  if(idx!==null)rows.push('<div class="qs-t">Оценка по шумовым объектам <b>'+idx+'</b>/100</div><div class="qs-bar"><i style="width:'+idx+'%"></i></div>');
