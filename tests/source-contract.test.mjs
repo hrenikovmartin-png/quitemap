@@ -192,7 +192,7 @@ test('quiet-route labels only claim a quiet alternative when a different route w
   assert.match(source, /lastRoute=\{quiet:quietSelected/);
   assert.match(source, /routeTitle'\)\.textContent=quietSelected\?'Тихий маршрут'/);
   assert.match(source, /Подходящий тихий обход не найден без существенного изменения пути/);
-  assert.match(source, /более спокойный вариант может заметно отличаться/);
+  assert.match(source, /[Бб]олее спокойный вариант может заметно отличаться/);
 });
 
 test('route provider failures report both ORS and public fallback diagnostics without exposing API keys', () => {
