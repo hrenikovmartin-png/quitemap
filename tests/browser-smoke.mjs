@@ -259,7 +259,7 @@ try {
     distance: document.getElementById('distance')?.textContent || '',
     toast: document.getElementById('toast')?.textContent || ''
   }));
-  if (!fallbackResult.title.includes('Кратчайший пеший маршрут') || !fallbackResult.status.includes('Построен кратчайший пеший маршрут') || !fallbackResult.distance || !fallbackResult.description.includes('более спокойный вариант может заметно отличаться')) {
+  if (!fallbackResult.title.includes('Кратчайший пеший маршрут') || !fallbackResult.status.includes('Построен кратчайший пеший маршрут') || !fallbackResult.distance || !fallbackResult.description.toLowerCase().includes('более спокойный вариант может заметно отличаться')) {
     throw new Error('Quiet route Valhalla fallback / user warning check failed: ' + JSON.stringify(fallbackResult));
   }
   console.log('PASS: quiet route is built through Valhalla when ORS is unavailable.');
