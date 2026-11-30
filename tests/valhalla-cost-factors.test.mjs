@@ -22,15 +22,24 @@ test('green polygons, point-only features and invalid geometries are not edge-ma
   assert.deepEqual(factors, []);
 });
 
-test('cost factors are bounded and route geometry is simplified without losing endpoints', () => {
+test('quiet footways retain reserved capacity even in a noise-dense OSM corridor', () => {
+  const noisy = Array.from({ length: 90 }, (_, index) => ({
+    kind: 'noise', tags: { highway: 'primary' }, geometry: [[38.9, 45 + index * 0.0001], [38.91, 45 + index * 0.0001]]
+  }));
+  const footway = { kind: 'quiet-feature', category: 'pedestrian-way', geometry: [[38.9, 45.02], [38.905, 45.021], [38.91, 45.02]] };
+  const factors = buildValhallaCostFactors([...noisy, footway]);
+  assert.equal(factors.length, 36);
+  assert.ok(factors.some(item => item.properties.factor < 1));
+  assert.ok(factors.some(item => item.properties.factor > 1));
+  assert.deepEqual(factors.at(-1).geometry.coordinates, footway.geometry);
+});
+
+test('overlong source geometry is skipped rather than distorted away from the routing graph', () => {
   const geometry = Array.from({ length: 500 }, (_, index) => [38.9 + index / 100000, 45 + index / 100000]);
-  const factors = buildValhallaCostFactors(Array.from({ length: 90 }, () => ({
-    kind: 'noise', tags: { highway: 'primary' }, geometry
-  })));
-  assert.equal(factors.length, 70);
-  assert.equal(factors[0].geometry.coordinates.length, 80);
-  assert.deepEqual(factors[0].geometry.coordinates[0], geometry[0]);
-  assert.deepEqual(factors[0].geometry.coordinates.at(-1), geometry.at(-1));
+  const factors = buildValhallaCostFactors([
+    { kind: 'noise', tags: { highway: 'primary' }, geometry }
+  ]);
+  assert.deepEqual(factors, []);
 });
 
 test('unknown road classes are not assigned arbitrary penalties', () => {
