@@ -55,9 +55,15 @@ try {
   await page.route('https://nominatim.openstreetmap.org/search?**', async route => {
     const q = new URL(route.request().url()).searchParams.get('q') || '';
     const start = q.includes('TEST_START');
-    const item = start
-      ? { lat: '45.035', lon: '38.975', display_name: 'TEST_START, Краснодар, Россия' }
-      : { lat: '45.045', lon: '38.985', display_name: 'TEST_END, Краснодар, Россия' };
+    const adygeaStart = q.includes('TEST_ADYGEA_START');
+    const adygeaEnd = q.includes('TEST_ADYGEA_END');
+    const item = adygeaStart
+      ? { lat: '44.609', lon: '40.1', display_name: 'TEST_ADYGEA_START, Адыгея, Россия' }
+      : adygeaEnd
+        ? { lat: '44.61', lon: '40.11', display_name: 'TEST_ADYGEA_END, Адыгея, Россия' }
+        : start
+          ? { lat: '45.035', lon: '38.975', display_name: 'TEST_START, Краснодар, Россия' }
+          : { lat: '45.045', lon: '38.985', display_name: 'TEST_END, Краснодар, Россия' };
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([item]) });
   });
   await page.route('https://api.heigit.org/openrouteservice/**', async route => {
@@ -294,6 +300,28 @@ try {
   await page.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes('GPX загружен') && (document.getElementById('toast')?.textContent || '').includes('области QuietWalk'), { timeout: 15000 });
   if (!(await page.locator('#routeTitle').textContent()).includes('Импортированный GPX-маршрут')) throw new Error('Adygea route was not accepted by the QuietWalk service area');
   console.log('PASS: GPX route inside Adygea is accepted.');
+
+  // Regression: route calculation, not just GPX import, must work inside Adygea.
+  await page.click('#resetBtn');
+  await page.fill('#searchInput', 'TEST_ADYGEA_START');
+  await page.click('#searchBtn');
+  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Адыгея'), { timeout: 15000 });
+  await page.evaluate(() => window.qwUseSearch());
+  await page.fill('#searchInput', 'TEST_ADYGEA_END');
+  await page.click('#searchBtn');
+  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Адыгея'), { timeout: 15000 });
+  await page.evaluate(() => window.qwUseSearch());
+  await page.click('#fastBtn');
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 20000 });
+  const adygeaRoute = await page.evaluate(() => ({
+    title: document.getElementById('routeTitle')?.textContent || '',
+    distance: document.getElementById('distance')?.textContent || ''
+  }));
+  if (!adygeaRoute.title.includes('Кратчайший пеший маршрут') || !adygeaRoute.distance) {
+    throw new Error('Walking route inside Adygea was not built: ' + JSON.stringify(adygeaRoute));
+  }
+  console.log('PASS: pedestrian route calculation is accepted inside Adygea.');
+
   const outsideGpx = '<?xml version="1.0"?><gpx version="1.1" creator="QuietWalk" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="41" lon="29"/><trkpt lat="41.001" lon="29.001"/></trkseg></trk></gpx>';
   await page.setInputFiles('#gpxInput', { name: 'quietwalk-outside.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(outsideGpx) });
   await page.waitForFunction(() => document.getElementById('toast')?.textContent.includes('внутри области QuietWalk'), { timeout: 10000 });
