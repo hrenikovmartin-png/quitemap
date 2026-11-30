@@ -246,7 +246,7 @@ test('quiet routing asks the pedestrian graph to avoid mapped noise and favor ma
 
 test('quiet route context is ranked against the actual routed geometry before scoring', () => {
   assert.match(source, /minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)/);
-  assert.match(source, /\.filter\(item=>Number\.isFinite\(item\.distance\)&&item\.distance<1250\)/);
+  assert.match(source, /\.filter\(item=>Number\.isFinite\(item\.distance\)&&item\.distance<2500\)/);
   assert.match(source, /\.sort\(\(a,b\)=>a\.distance-b\.distance\)\.slice\(0,160\)/);
 });
 
