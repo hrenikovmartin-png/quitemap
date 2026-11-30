@@ -119,6 +119,7 @@ test('route-corridor query requests both quiet and noise evidence with geometry'
   assert.match(query, /railway/);
   assert.match(query, /industrial/);
   assert.match(query, /out geom tags/);
+  assert.match(query, /out center tags/);
 });
 
 test('route-corridor query rejects invalid bounds', () => {
