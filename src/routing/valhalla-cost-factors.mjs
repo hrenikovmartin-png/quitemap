@@ -24,7 +24,7 @@ export function buildValhallaCostFactors(features, { maxFeatures = 70, maxPoints
 
   const candidates = [];
   for (const feature of features) {
-    const sourceGeometry = feature?.routingGeometry || feature?.geometry;
+    const sourceGeometry = Object.prototype.hasOwnProperty.call(feature || {}, 'routingGeometry') ? feature.routingGeometry : feature?.geometry;
     if (!Array.isArray(sourceGeometry) || sourceGeometry.length < 2) continue;
     const highway = String(feature?.tags?.highway || feature?.highway || '');
     let factor = null;
