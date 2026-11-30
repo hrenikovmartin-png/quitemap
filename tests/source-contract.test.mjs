@@ -258,5 +258,5 @@ test('quiet-route explanation uses the same route-wide score as candidate select
 test('recommended pedestrian routes are not falsely labelled as mathematically shortest', () => {
   assert.match(source, /preference:'recommended'/);
   assert.match(source, /Обычный пеший маршрут/);
-  assert.doesNotMatch(source, /Кратчайший пеший маршрут/);
+  assert.doesNotMatch(source, /Кратчайш/);
 });
