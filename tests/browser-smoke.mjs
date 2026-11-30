@@ -154,6 +154,19 @@ try {
   }
   // Mock Overpass only after the initial boundary/shell checks; startup place loading
   // is intentionally left untouched so this integration test cannot mask boundary state.
+  await page.route('https://valhalla1.openstreetmap.de/route', async route => {
+    if (forceValhallaFailure) {
+      await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: 'mock Valhalla unavailable' }) });
+      return;
+    }
+    const body = JSON.parse(route.request().postData() || '{}');
+    const coords = body.locations || [];
+    const start = [coords[0].lon, coords[0].lat], end = [coords[coords.length - 1].lon, coords[coords.length - 1].lat];
+    const routeData = { distance: 1500, duration: 1000, geometry: { type: 'LineString', coordinates: [start, end] }, legs: [] };
+    const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.0024];
+    const alternative = { distance: 1570, duration: 1050, geometry: { type: 'LineString', coordinates: [start, mid, end] }, legs: [] };
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: body.alternates ? [routeData, alternative] : [routeData] }) });
+  });
   await page.route('https://routing.openstreetmap.de/routed-foot/**', async route => {
     const url = new URL(route.request().url());
     const path = url.pathname.split('/driving/')[1] || '';
@@ -246,8 +259,8 @@ try {
     distance: document.getElementById('distance')?.textContent || '',
     toast: document.getElementById('toast')?.textContent || ''
   }));
-  if (!fallbackResult.title.includes('Тихий маршрут') || !fallbackResult.status.includes('построен') || !fallbackResult.distance) {
-    throw new Error('Quiet route Valhalla fallback check failed: ' + JSON.stringify(fallbackResult));
+  if (!fallbackResult.title.includes('Тихий маршрут') || !fallbackResult.status.includes('построен') || !fallbackResult.distance || !fallbackResult.description.includes('более спокойный вариант может заметно отличаться')) {
+    throw new Error('Quiet route Valhalla fallback / user warning check failed: ' + JSON.stringify(fallbackResult));
   }
   console.log('PASS: quiet route is built through Valhalla when ORS is unavailable.');
 
