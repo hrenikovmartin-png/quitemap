@@ -22,7 +22,7 @@ test('every router response and final selected route is checked against the regi
   assert.match(source, /routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /return routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
-  assert.match(source, /if\(routeInsideKrai\(r\)&&!candidates\.some/);
+  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
 });
 
 test('camera and map bounds remain constrained to the region', () => {
@@ -143,7 +143,7 @@ test('route-context cache is bounded and quiet-feature geometries outside the re
 
 test('all selected route candidates remain subject to the existing exact regional geometry guard', () => {
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
-  assert.match(source, /if\(routeInsideKrai\(r\)&&!candidates\.some/);
+  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
 });
 
 
@@ -182,20 +182,24 @@ test('quiet place map rendering draws detailed geometry only when every vertex i
 test('quiet routing requests native ORS alternatives and preserves the base route fallback', () => {
   assert.match(source, /alternative_routes:\{target_count:3,weight_factor:1\.4,share_factor:0\.6\}/);
   assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
-  assert.match(source, /if\(candidates\.length===1\)/);
-  assert.match(source, /attempts\.push\(baseBody\)/);
+  assert.match(source, /const routes=\(Array\.isArray\(data\.features\)\?data\.features:\[\]\)\.map\(toOrsRoute\)\.filter\(Boolean\)/);
+  assert.doesNotMatch(source, /setTimeout\(resolve,250\)/);
+  assert.doesNotMatch(source, /attempts\.push\(baseBody\)/);
 });
 
 test('quiet-route labels only claim a quiet alternative when a different route was selected', () => {
   assert.match(source, /quietSelected=!!\(quiet&&chosen!==base&&detour>=1\.5\)/);
   assert.match(source, /lastRoute=\{quiet:quietSelected/);
   assert.match(source, /routeTitle'\)\.textContent=quietSelected\?'Тихий маршрут'/);
-  assert.match(source, /Не найден подходящий альтернативный путь с преимуществом/);
+  assert.match(source, /Подходящий тихий обход не найден без существенного изменения пути/);
+  assert.match(source, /более спокойный вариант может заметно отличаться/);
 });
 
 test('route provider failures report both ORS and public fallback diagnostics without exposing API keys', () => {
-  assert.match(source, /Не удалось построить пеший маршрут\. Проверьте доступность сети и сервисов маршрутизации/);
-  assert.match(source, /fallbackError\.message/);
+  assert.match(source, /Не удалось построить пеший маршрут за отведённое время/);
+  assert.match(source, /errors\.join\(' · '\)/);
+  assert.match(source, /Valhalla: /);
+  assert.match(source, /FOSSGIS: /);
   assert.doesNotMatch(source, /orsKey\s*\+|Authorization[^\n]*orsKey[^\n]*toast/);
 });
 
@@ -207,10 +211,11 @@ test('quiet-route detour limits keep the direct-distance value in scope with or 
 
 
 test('walking route provider retries and OSM enrichment have bounded deadlines', () => {
-  assert.match(source, /AbortSignal\.timeout\(10000\)/);
-  assert.match(source, /AbortSignal\.timeout\(14000\)/);
+  assert.match(source, /AbortSignal\.timeout\(7000\)/);
+  assert.doesNotMatch(source, /AbortSignal\.timeout\(14000\)/);
   assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),8000\)/);
-  assert.match(source, /one alternative request, then one plain walking request/);
+  assert.match(source, /Each provider gets one bounded attempt/);
+  assert.doesNotMatch(source, /for\(const url of urls\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);
 });
