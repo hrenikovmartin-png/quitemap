@@ -137,8 +137,8 @@ test('route-context cache is bounded and quiet-feature geometries outside the re
   assert.match(source, /expiresAt:Date\.now\(\)\+2\*60\*60\*1000/);
   assert.match(source, /features:normalized\.slice\(0,240\)/);
   assert.match(source, /feature\.geometry\.every\(point=>inKrasnodarKrai\(point\[1\],point\[0\]\)\)/);
-  assert.match(source, /routeQuietFeatures=split\.quietFeatures\.slice\(0,100\)/);
-  assert.match(source, /autoReports=split\.noiseFeatures\.slice\(0,140\)/);
+  assert.match(source, /const quietFeaturesForRoute=split\.quietFeatures\.slice\(0,100\)/);
+  assert.match(source, /const noiseSourcesForRoute=split\.noiseFeatures\.slice\(0,140\)/);
 });
 
 test('all selected route candidates remain subject to the existing exact regional geometry guard', () => {
@@ -148,8 +148,8 @@ test('all selected route candidates remain subject to the existing exact regiona
 
 
 test('failed route-corridor lookup cannot reuse stale automatic noise features from another route', () => {
-  assert.match(source, /routeQuietFeatures=quietFeatures\.filter\(feature=>minDistanceToReportsForOne\(\[\[a\.lng,a\.lat\],\[b\.lng,b\.lat\]\],feature\)<500\)/);
-  assert.match(source, /autoReports=\[\];\s*toast\('Данные OSM для этого коридора недоступны/);
+  assert.match(source, /routeQuietFeatures=quietFeatures\.filter\(feature=>minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)<500\)/);
+  assert.match(source, /autoReports=\[\];\s*drawReports\(\);\s*toast\('Данные OSM для этого коридора недоступны/);
 });
 
 
@@ -206,11 +206,26 @@ test('quiet-route detour limits keep the direct-distance value in scope with or 
 });
 
 
+
+test('stopping GPS navigation invalidates an in-flight automatic reroute', () => {
+  assert.match(source, /async function rerouteFromCurrent\(lat,lon\)[\s\S]*?await buildRoute\(!!oldRoute\.quiet,\(\)=>navActive&&navSession===session\)/);
+  assert.match(source, /function stopNavigation\(\)\{\s*navSession\+\+;navActive=false/);
+});
+
 test('walking route provider retries and OSM enrichment have bounded deadlines', () => {
   assert.match(source, /AbortSignal\.timeout\(10000\)/);
   assert.match(source, /AbortSignal\.timeout\(14000\)/);
   assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),8000\)/);
-  assert.match(source, /one alternative request, then one plain walking request/);
+  assert.match(source, /if\(alternatives\)\{\s*attempts\.push\(\{\.\.\.baseBody,alternative_routes:/);
+  assert.match(source, /if\(!attempts\.length\|\|alternatives\|\|polygons\)attempts\.push\(baseBody\)/);
+  assert.match(source, /const contextPromise=quiet\?loadRouteContext\(a,b\)\.catch/);
+  assert.match(source, /const quietFeaturesForRoute=split\.quietFeatures\.slice\(0,100\)/);
+  assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
+  assert.match(source, /routeBuildSequence\+\+;\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
+  assert.match(source, /const buildId=\+\+routeBuildSequence/);
+  assert.match(source, /if\(!isCurrent\(\)\)return/);
+  assert.match(source, /catch\(e\)\{if\(!isCurrent\(\)\)return;console\.error\(e\)/);
+  assert.match(source, /if\(buildId===routeBuildSequence\)\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);
 });

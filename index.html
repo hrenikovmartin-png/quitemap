@@ -117,7 +117,7 @@ if(!window.L){
   return;
 }
 const $=id=>document.getElementById(id);const store={get(k,d){try{return JSON.parse(localStorage.getItem('qwmax_'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('qwmax_'+k,JSON.stringify(v))}catch{}}};
-let map,lightLayer,darkLayer,points=[],pointMarkers=[],routeLayer=null,placeLayer=null,reportLayers=[],autoReports=[],places=[],quietFeatures=[],routeQuietFeatures=[],favorites=store.get('favorites',[]),customFavorites=store.get('customFavorites',[]),reports=store.get('reports',[]),routeHistory=(Array.isArray(store.get('routeHistory',[]))?store.get('routeHistory',[]):[]).filter(r=>r&&Number.isFinite(+r.start?.lat)&&Number.isFinite(+r.start?.lng)&&Number.isFinite(+r.end?.lat)&&Number.isFinite(+r.end?.lng)),reportMode=false,activeTab='places',lastRoute=null,searchMarker=null,toastTimer,watchId=null,gpsMarker=null,navActive=false,lastNavVoice=0,kraiGeometry=null,kraiGeometries=[],lastGpsFix=null,lastNearestIndex=0,offRouteCount=0,rerouting=false,lastTurnIndex=-1,navSession=0,kraiBoundarySegments=[];
+let map,lightLayer,darkLayer,points=[],pointMarkers=[],routeLayer=null,placeLayer=null,reportLayers=[],autoReports=[],places=[],quietFeatures=[],routeQuietFeatures=[],favorites=store.get('favorites',[]),customFavorites=store.get('customFavorites',[]),reports=store.get('reports',[]),routeHistory=(Array.isArray(store.get('routeHistory',[]))?store.get('routeHistory',[]):[]).filter(r=>r&&Number.isFinite(+r.start?.lat)&&Number.isFinite(+r.start?.lng)&&Number.isFinite(+r.end?.lat)&&Number.isFinite(+r.end?.lng)),reportMode=false,activeTab='places',lastRoute=null,searchMarker=null,toastTimer,watchId=null,gpsMarker=null,navActive=false,lastNavVoice=0,kraiGeometry=null,kraiGeometries=[],lastGpsFix=null,lastNearestIndex=0,offRouteCount=0,rerouting=false,lastTurnIndex=-1,navSession=0,routeBuildSequence=0,kraiBoundarySegments=[];
 let orsKey=store.get('orsKey',''),cartoKey=store.get('cartoKey','');
 const sensitivityNames={1:'Мягкая',2:'Средняя',3:'Строгая'};
 // Работа с точками и маршрутами разрешается только после загрузки границ сервисной области QuietWalk: Краснодарский край и Адыгея.
@@ -252,11 +252,17 @@ async function getFootRoute(coords,{alternatives=false}={}) {
     const request=async body=>fetch(endpoint,{method:'POST',headers:{'Authorization':orsKey,'Content-Type':'application/json','Accept':'application/geo+json, application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
     const baseBody={coordinates:coords,instructions:true,preference:'recommended'};
     const attempts=[];
-    if(alternatives){attempts.push({...baseBody,alternative_routes:{target_count:3,weight_factor:1.4,share_factor:0.6},...(polygons?{options:{avoid_polygons:polygons}}:{})});}
-    // Keep provider retries bounded: one alternative request, then one plain walking request.
-    // Repeating several combinations of avoid-polygons and alternatives can stall routing for minutes.
-    if(polygons||alternatives)attempts.push(baseBody);
-    else if(polygons)attempts.push({...baseBody,options:{avoid_polygons:polygons}});
+    // Ask ORS for alternatives first when quiet routing needs candidates. For a regular
+    // walking route, always send one plain request; previously this array could be empty,
+    // silently skipping the configured ORS provider.
+    if(alternatives){
+      attempts.push({...baseBody,alternative_routes:{target_count:3,weight_factor:1.4,share_factor:0.6},...(polygons?{options:{avoid_polygons:polygons}}:{})});
+    }else if(polygons){
+      attempts.push({...baseBody,options:{avoid_polygons:polygons}});
+    }
+    // A bounded plain walking request is the fallback if the constrained/alternative
+    // request fails. Do not retry the same body twice.
+    if(!attempts.length||alternatives||polygons)attempts.push(baseBody);
     for(const body of attempts){
       try{
         const res=await request(body);
@@ -422,19 +428,31 @@ function qwScore(coords){
 async function buildRoute(quiet,guard=null){
  if(points.length===2&&!points.every(p=>inKrasnodarKrai(p.lat,p.lng))){toast('Обе точки должны быть в области QuietWalk');return}
  if(points.length!==2){toast('Сначала выберите на карте начало и конец');return}
+ const buildId=++routeBuildSequence;
+ const isCurrent=()=>buildId===routeBuildSequence&&(!guard||guard());
  setStatus(quiet?'Ищем альтернативный спокойный путь…':'Строим пеший маршрут…');$('quietBtn').disabled=$('fastBtn').disabled=true;
  try{
   const a=points[0],b=points[1],start=[a.lng,a.lat],finish=[b.lng,b.lat];
   let chosen,base,detour=0,quietSelected=false;
+  // Fetch OSM context in parallel with the base route so the user does not wait
+  // for two independent network operations one after another.
+  const contextPromise=quiet?loadRouteContext(a,b).catch(error=>({__error:error})):null;
   base=await getFootRoute([start,finish],{alternatives:quiet});
+  if(!isCurrent())return;
   if(quiet){
    setStatus('Анализируем тихие улицы, зелёные зоны и потенциальный шум…');
    try{
-    const context=await loadRouteContext(a,b);
+    const context=await contextPromise;
+    if(!isCurrent())return;
+    if(context?.__error)throw context.__error;
+    routeQuietFeatures=context.quietFeatures;
+    autoReports=context.noiseSources;
+    drawReports();
     if(!context.quietFeatures.length&&!context.noiseSources.length)toast('В коридоре маршрута не найдены подходящие объекты OSM; используем доступные отметки и эвристику.');
    }catch(error){
-    routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne([[a.lng,a.lat],[b.lng,b.lat]],feature)<500);
+    routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne(base.geometry.coordinates,feature)<500);
     autoReports=[];
+    drawReports();
     toast('Данные OSM для этого коридора недоступны. Маршрут будет построен по имеющимся отметкам и эвристике.');
    }
   }
@@ -450,10 +468,10 @@ async function buildRoute(quiet,guard=null){
     const offsets=[0.10,0.20].map(k=>Math.max(60,Math.min(600,directM*k)));
     for(const off of offsets){
      for(const sign of [-1,1]){
-      if(guard&&!guard())return;
+      if(!isCurrent())return;
       const mid=L.latLng((a.lat+b.lat)/2+sign*(mx/L2)*off/111320,(a.lng+b.lng)/2-sign*(my/L2)*off/(111320*cosL));
       if(!inKrasnodarKrai(mid.lat,mid.lng))continue;
-      try{await new Promise(resolve=>setTimeout(resolve,250));if(guard&&!guard())return;const r=await getFootRoute([start,[mid.lng,mid.lat],finish]);if(routeInsideKrai(r)&&!candidates.some(x=>Math.abs(x.distance-r.distance)<15&&x.geometry.coordinates.length===r.geometry.coordinates.length))candidates.push(r)}catch(e){console.warn('Quiet candidate rejected:',e.message)}
+      try{await new Promise(resolve=>setTimeout(resolve,250));if(!isCurrent())return;const r=await getFootRoute([start,[mid.lng,mid.lat],finish]);if(routeInsideKrai(r)&&!candidates.some(x=>Math.abs(x.distance-r.distance)<15&&x.geometry.coordinates.length===r.geometry.coordinates.length))candidates.push(r)}catch(e){console.warn('Quiet candidate rejected:',e.message)}
      }
     }
    }
@@ -470,7 +488,7 @@ async function buildRoute(quiet,guard=null){
   }
   quietSelected=!!(quiet&&chosen!==base&&detour>=1.5);
   if(!routeInsideKrai(chosen))throw Error('Полученный маршрут выходит за пределы области QuietWalk и был отменён');
-  if(guard&&!guard())return;
+  if(!isCurrent())return;
   if(routeLayer)map.removeLayer(routeLayer);
   routeLayer=L.geoJSON({type:'Feature',geometry:chosen.geometry,properties:{}},{style:{color:quiet?'#e0457f':'#397bc7',weight:6,opacity:.9,lineCap:'round',className:'qw-route'}}).addTo(map);
   map.fitBounds(routeLayer.getBounds().pad(0.08),{padding:[30,30],maxZoom:17});clampMapCamera();
@@ -484,8 +502,8 @@ async function buildRoute(quiet,guard=null){
   $('routeDesc').textContent=quietSelected?((reports.length||autoReports.length||routeQuietFeatures.length)?'Вариант выбран с учётом '+([...(autoReports.length?['объектов OpenStreetMap']:[]),...(reports.length?['ваших шумовых отметок']:[]),...(routeQuietFeatures.length?['тихой инфраструктуры']:[])].join(', '))+'. '+routeNoiseExplanation(base,chosen):(detour>1?'Подобран обходной вариант. Без данных о шуме и тихой инфраструктуре это эвристика, а не гарантия тишины.':'Доступные данные не подтверждают преимущество по тишине.')):(quiet?'Не найден подходящий альтернативный путь с преимуществом по доступным данным; показан кратчайший пеший маршрут.':(orsKey?'Кратчайший пеший вариант через OpenRouteService.':'Кратчайший доступный пеший вариант через резервный маршрутизатор.'));
   $('distance').textContent=km.toFixed(2)+' км';$('duration').textContent=(m=>m>=60?Math.floor(m/60)+' ч '+(m%60)+' мин':m+' мин')(Math.max(1,Math.round(min)));$('detour').textContent=quietSelected?'+'+Math.round(detour)+'%':'—';qwScore(chosen.geometry.coordinates);
   setStatus(quietSelected?'Тихий маршрут построен':(quiet?'Построен кратчайший пеший маршрут — тихий обход не найден':'Кратчайший пеший маршрут построен'));toast('Маршрут готов. Проверьте его перед выходом.');
- }catch(e){console.error(e);toast(e.message+' Попробуйте ещё раз или выберите другие точки.');setStatus('Не удалось построить маршрут')}
- finally{$('quietBtn').disabled=$('fastBtn').disabled=false}
+ }catch(e){if(!isCurrent())return;console.error(e);toast(e.message+' Попробуйте ещё раз или выберите другие точки.');setStatus('Не удалось построить маршрут')}
+ finally{if(buildId===routeBuildSequence)$('quietBtn').disabled=$('fastBtn').disabled=false}
 }
 function speakNav(text){if(!voiceEnabled||!('speechSynthesis' in window))return;const now=Date.now();if(now-lastNavVoice<4500)return;lastNavVoice=now;const u=new SpeechSynthesisUtterance(text);u.lang='ru-RU';u.rate=1;window.speechSynthesis.cancel();window.speechSynthesis.speak(u)}
 function startNavigation(){
@@ -570,7 +588,7 @@ function stopNavigation(){
  if($('navStatus').style.display!=='none')$('navStatus').textContent='GPS-навигация остановлена';
  setStatus('Навигация остановлена');
 }
-function resetRoute(){if(navActive)stopNavigation();points=[];pointMarkers.forEach(m=>map.removeLayer(m));pointMarkers=[];if(routeLayer)map.removeLayer(routeLayer);routeLayer=null;if(searchMarker){map.removeLayer(searchMarker);searchMarker=null}$('routeCard').style.display='none';lastRoute=null;updatePointLabels();setStatus('Карта готова к прогулке')}
+function resetRoute(){routeBuildSequence++;$('quietBtn').disabled=$('fastBtn').disabled=false;if(navActive)stopNavigation();points=[];pointMarkers.forEach(m=>map.removeLayer(m));pointMarkers=[];if(routeLayer)map.removeLayer(routeLayer);routeLayer=null;if(searchMarker){map.removeLayer(searchMarker);searchMarker=null}$('routeCard').style.display='none';lastRoute=null;updatePointLabels();setStatus('Карта готова к прогулке')}
 async function importGpx(file){
  if(!file)return;
  const input=$('gpxInput');
@@ -690,14 +708,15 @@ async function loadRouteContext(start,end){
   store.set('osmRouteContextCache',{key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:normalized.slice(0,240)});
  }
  const split=splitOSMFeatures(normalized);
- routeQuietFeatures=split.quietFeatures.slice(0,100);
- autoReports=split.noiseFeatures.slice(0,140).map(feature=>({
+ const quietFeaturesForRoute=split.quietFeatures.slice(0,100);
+ const noiseSourcesForRoute=split.noiseFeatures.slice(0,140).map(feature=>({
   ...feature,id:feature.osmId,reason:feature.label,
   highway:feature.tags?.highway||null,railway:feature.tags?.railway||null,
   automatic:true
  }));
- drawReports();
- return {quietFeatures:routeQuietFeatures,noiseSources:autoReports};
+ // Keep this loader side-effect free: a slow response from an older route must not
+ // overwrite the noise context currently used by a newer route.
+ return {quietFeatures:quietFeaturesForRoute,noiseSources:noiseSourcesForRoute};
 }
 async function loadPlaces(){
  if(!kraiGeometry)return;
