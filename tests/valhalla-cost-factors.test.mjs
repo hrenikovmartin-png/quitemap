@@ -28,10 +28,10 @@ test('quiet footways retain reserved capacity even in a noise-dense OSM corridor
   }));
   const footway = { kind: 'quiet-feature', category: 'pedestrian-way', geometry: [[38.9, 45.02], [38.905, 45.021], [38.91, 45.02]] };
   const factors = buildValhallaCostFactors([...noisy, footway]);
-  assert.equal(factors.length, 36);
+  assert.equal(factors.length, 70);
   assert.ok(factors.some(item => item.properties.factor < 1));
   assert.ok(factors.some(item => item.properties.factor > 1));
-  assert.deepEqual(factors.at(-1).geometry.coordinates, footway.geometry);
+  assert.deepEqual(factors[35].geometry.coordinates, footway.geometry);
 });
 
 test('overlong source geometry is skipped rather than distorted away from the routing graph', () => {
