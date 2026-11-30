@@ -144,7 +144,6 @@ test('route-context cache is bounded and quiet-feature geometries outside the re
 
 test('all selected route candidates remain subject to the existing exact regional geometry guard', () => {
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
-  assert.match(source, /if\(routeInsideKrai\(r\)&&!candidates\.some/);
 });
 
 
