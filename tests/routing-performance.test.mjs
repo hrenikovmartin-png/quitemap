@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+
+test('routing provider waits are bounded to one attempt per provider', () => {
+  assert.match(source, /AbortSignal\.timeout\(8000\)/);
+  assert.doesNotMatch(source, /AbortSignal\.timeout\((?:10000|12000|14000)\)/);
+  assert.match(source, /errors\.join\(' · '\)/);
+  assert.match(source, /Independent third-party fallback: Valhalla pedestrian routing/);
+  assert.match(source, /routing\.openstreetmap\.de\/routed-foot\/route\/v1\/driving/);
+});
+
+test('quiet routing preserves the shortest route and explains when no reliable quiet detour exists', () => {
+  assert.match(source, /if\(chosen===base\)/);
+  assert.match(source, /Тихая альтернатива не показала достаточно надёжного преимущества/);
+  assert.match(source, /Подходящий тихий обход не найден без существенного изменения пути/);
+  assert.match(source, /более спокойный вариант может заметно отличаться от него и быть длиннее/);
+  assert.match(source, /quietFallbackWarning\|\|'Доступные данные не подтвердили преимущество тихого варианта/);
+});
+
+test('all routing providers retain strict in-region route validation', () => {
+  assert.match(source, /routeInsideKrai\(route\)\?route:null/);
+  assert.match(source, /routeInsideKrai\(route\)\?route:null/);
+  assert.match(source, /routeInsideKrai\(chosen\)/);
+});
