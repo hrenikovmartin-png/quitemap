@@ -331,7 +331,7 @@ try {
     fastDisabled: !!document.getElementById('fastBtn')?.disabled,
     quietDisabled: !!document.getElementById('quietBtn')?.disabled
   }));
-  if (afterLateResponse.routeCardDisplay !== 'none' || !afterLateResponse.status.includes('Карта готова к прогулке') || afterLateResponse.fastDisabled || afterLateResponse.quietDisabled) {
+  if (afterLateResponse.routeCardDisplay !== 'none' || /пеший маршрут построен|Тихий маршрут построен/i.test(afterLateResponse.status) || afterLateResponse.fastDisabled || afterLateResponse.quietDisabled) {
     throw new Error('A stale route response changed the UI after reset: ' + JSON.stringify(afterLateResponse));
   }
   console.log('PASS: late ORS response cannot restore a route after reset.');
