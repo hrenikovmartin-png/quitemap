@@ -133,8 +133,8 @@ test('quiet route loads corridor OSM evidence and scores both noise and quiet in
 });
 
 test('route-context cache is bounded and quiet-feature geometries outside the region are discarded', () => {
-  assert.match(source, /version:2,key:cacheKey/);
-  assert.match(source, /cached\.version===2/);
+  assert.match(source, /version:3,key:cacheKey/);
+  assert.match(source, /cached\.version===3/);
   assert.match(source, /cached\.features\.length>0/);
   assert.match(source, /if\(ranked\.length&&\(!cached/);
   assert.match(source, /expiresAt:Date\.now\(\)\+2\*60\*60\*1000/);
@@ -266,7 +266,7 @@ test('recommended pedestrian routes are not falsely labelled as mathematically s
 
 
 test('Valhalla quiet routing uses graph-matched OSM line factors and remains bounded', () => {
-  assert.match(source, /buildValhallaCostFactors\(features,\{maxFeatures:70,maxPoints:80\}\)/);
+  assert.match(source, /buildValhallaCostFactors\(features,\{maxFeatures:70,maxPoints:120\}\)/);
   assert.match(source, /alternates:2,linear_cost_factors:factors/);
   assert.match(source, /AbortSignal\.timeout\(7500\)/);
   assert.match(source, /routeInsideKrai\(candidate\)/);
