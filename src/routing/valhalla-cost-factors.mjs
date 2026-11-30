@@ -18,20 +18,21 @@ const QUIET_FACTORS = {
  * mapped pedestrian/calm ways cost less. Green polygons and point-only
  * features are intentionally excluded because they cannot be edge-matched.
  */
-export function buildValhallaCostFactors(features, { maxFeatures = 70, maxPoints = 120 } = {}) {
+export function buildValhallaCostFactors(features, { maxFeatures = 70, maxPoints = 300 } = {}) {
   if (!Array.isArray(features) || !Number.isInteger(maxFeatures) || maxFeatures < 1 ||
       !Number.isInteger(maxPoints) || maxPoints < 2) return [];
 
   const candidates = [];
   for (const feature of features) {
-    if (!Array.isArray(feature?.geometry) || feature.geometry.length < 2) continue;
+    const sourceGeometry = feature?.routingGeometry || feature?.geometry;
+    if (!Array.isArray(sourceGeometry) || sourceGeometry.length < 2) continue;
     const highway = String(feature?.tags?.highway || feature?.highway || '');
     let factor = null;
     if (feature.kind === 'noise') factor = NOISE_FACTORS[highway] ?? null;
     else if (feature.kind === 'quiet-feature') factor = QUIET_FACTORS[feature.category] ?? null;
     if (!Number.isFinite(factor) || factor === 1) continue;
 
-    const clean = feature.geometry.filter(point =>
+    const clean = sourceGeometry.filter(point =>
       Array.isArray(point) && point.length >= 2 &&
       Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1])) &&
       Number(point[0]) >= -180 && Number(point[0]) <= 180 &&
