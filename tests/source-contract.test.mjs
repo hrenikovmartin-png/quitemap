@@ -167,7 +167,7 @@ test('quiet-only OSM corridor data is included in the route explanation', () => 
 });
 
 test('candidate scoring uses simplified route geometry for both noise and quiet-feature distances', () => {
-  assert.match(source, /computeRoutePreference\(compact,\[\.\.\.reports,\.\.\.autoReports\],routeQuietFeatures/);
+  assert.match(source, /computeRoutePreference\(compact,\[\.\.\.reports,\.\.\.autoReports\],routeQuietFeatures,\(sample,feature\)=>minDistanceToReportsForOne\(sample,feature\)/);\n  assert.match(source, /computeRouteQuietFeatureBonus\(coords,routeQuietFeatures,\(sample,feature\)=>minDistanceToReportsForOne\(sample,feature\)/);
 });
 
 
@@ -241,4 +241,11 @@ test('quiet route context is ranked against the actual routed geometry before sc
   assert.match(source, /minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)/);
   assert.match(source, /\.filter\(item=>Number\.isFinite\(item\.distance\)&&item\.distance<1250\)/);
   assert.match(source, /\.sort\(\(a,b\)=>a\.distance-b\.distance\)\.slice\(0,220\)/);
+});
+
+
+test('quiet-route explanation uses the same route-wide score as candidate selection', () => {
+  assert.match(source, /function routeNoiseExplanation\(base,chosen\)[\s\S]*?const evaluate=route=>computeRoutePreference/);
+  assert.match(source, /const improvement=before\.score-after\.score/);
+  assert.doesNotMatch(source, /item\.before<380&&item\.after-item\.before>45/);
 });
