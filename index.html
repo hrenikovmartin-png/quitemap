@@ -326,7 +326,7 @@ async function getFootRoute(coords,{alternatives=false}={}) {
   throw Error('Не удалось построить пеший маршрут. Проверьте доступность сети и сервисов маршрутизации.'+orsDetail+(fallbackError?' Резервный сервис: '+fallbackError.message:''));
 }
 async function getValhallaQuietCandidates(coords,features){
- const factors=buildValhallaCostFactors(features,{maxFeatures:70,maxPoints:80});
+ const factors=buildValhallaCostFactors(features,{maxFeatures:70,maxPoints:120});
  if(!factors.length)return [];
  const locations=coords.map(c=>({lon:+c[0],lat:+c[1]}));
  try{
@@ -729,7 +729,7 @@ async function loadRouteContext(start,end){
  const cacheKey=[south,west,north,east].map(value=>Math.round(value*1000)).join(':');
  const cached=store.get('osmRouteContextCache',null);
  let normalized=null;
- if(cached&&cached.version===2&&cached.key===cacheKey&&cached.expiresAt>Date.now()&&Array.isArray(cached.features)&&cached.features.length>0){
+ if(cached&&cached.version===3&&cached.key===cacheKey&&cached.expiresAt>Date.now()&&Array.isArray(cached.features)&&cached.features.length>0){
   normalized=cached.features.filter(feature=>inKrasnodarKrai(feature.lat,feature.lon));
  }else{
   const data=await requestOverpass(buildOverpassRouteQuery(bounds),5500);
@@ -750,7 +750,7 @@ async function loadRouteContext(start,end){
   .sort((a,b)=>a.distance-b.distance).slice(0,240).map(item=>item.feature);
  const ranked=[...quietRanked,...noiseRanked];
  if(ranked.length&&(!cached||cached.version!==2||cached.key!==cacheKey||cached.expiresAt<=Date.now()||!Array.isArray(cached.features)||!cached.features.length)){
-  store.set('osmRouteContextCache',{version:2,key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:ranked});
+  store.set('osmRouteContextCache',{version:3,key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:ranked});
  }
  // Keep this loader side-effect free: stale responses cannot mutate active route state.
  return {features:ranked};
