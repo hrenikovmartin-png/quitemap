@@ -8,7 +8,7 @@ const QUIET_TAGS = {
 const NOISE_ROAD_WEIGHTS = {
   motorway: 2.2, motorway_link: 1.9, trunk: 2.0, trunk_link: 1.7,
   primary: 1.7, primary_link: 1.5, secondary: 1.3, secondary_link: 1.15,
-  tertiary: 0.9, tertiary_link: 0.8
+  tertiary: 0.9, tertiary_link: 0.8, unclassified: 0.55, residential: 0.45
 };
 
 function validPoint(lat, lon) {
@@ -35,7 +35,12 @@ function elementCenter(element) {
 function classifyTags(tags = {}) {
   const highway = String(tags.highway || '');
   if (NOISE_ROAD_WEIGHTS[highway]) {
-    return { kind: 'noise', category: 'major-road', label: 'Оживлённая дорога', confidence: 'medium', weight: NOISE_ROAD_WEIGHTS[highway] };
+    const localRoad = highway === 'residential' || highway === 'unclassified';
+    return {
+      kind: 'noise', category: localRoad ? 'local-road' : 'major-road',
+      label: localRoad ? 'Местная автомобильная дорога' : 'Оживлённая дорога',
+      confidence: localRoad ? 'low' : 'medium', weight: NOISE_ROAD_WEIGHTS[highway]
+    };
   }
   if (tags.railway && ['rail', 'tram', 'light_rail', 'subway'].includes(tags.railway)) {
     return { kind: 'noise', category: 'railway', label: 'Железная дорога', confidence: 'medium', weight: 2.1 };
@@ -121,7 +126,7 @@ export function buildOverpassRouteQuery(bounds, { timeoutSeconds = 20 } = {}) {
   }
   const timeout = Math.max(5, Math.min(60, Math.floor(Number(timeoutSeconds) || 20)));
   const bbox = [south, west, north, east].join(',');
-  return `[out:json][timeout:${timeout}][maxsize:67108864];(nwr[leisure~"^(park|garden|nature_reserve|recreation_ground)$"](${bbox});nwr[landuse~"^(forest|village_green|recreation_ground|industrial|commercial)$"](${bbox});nwr[natural=wood](${bbox});nwr[highway~"^(pedestrian|footway|path|steps|cycleway|living_street|motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link)$"](${bbox});nwr[highway][maxspeed~"^(20|30)( ?km/h)?$"](${bbox});nwr[route~"^(foot|hiking)$"](${bbox});nwr[traffic_calming](${bbox});nwr[railway~"^(rail|tram|light_rail|subway)$"](${bbox});nwr[leisure=stadium](${bbox});nwr[amenity~"^(fuel|nightclub|bar)$"](${bbox}););out geom tags;`;
+  return `[out:json][timeout:${timeout}][maxsize:67108864];(nwr[leisure~"^(park|garden|nature_reserve|recreation_ground)$"](${bbox});nwr[landuse~"^(forest|village_green|recreation_ground|industrial|commercial)$"](${bbox});nwr[natural=wood](${bbox});nwr[highway~"^(pedestrian|footway|path|steps|cycleway|living_street|motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential)$"](${bbox});nwr[highway][maxspeed~"^(20|30)( ?km/h)?$"](${bbox});nwr[route~"^(foot|hiking)$"](${bbox});nwr[traffic_calming](${bbox});nwr[railway~"^(rail|tram|light_rail|subway)$"](${bbox});nwr[leisure=stadium](${bbox});nwr[amenity~"^(fuel|nightclub|bar)$"](${bbox}););out geom tags;`;
 }
 
 export function normalizeOSMFeatures(elements, isInside) {
