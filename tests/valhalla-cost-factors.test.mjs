@@ -47,3 +47,14 @@ test('unknown road classes are not assigned arbitrary penalties', () => {
     { kind: 'noise', tags: { highway: 'service' }, geometry: [[38.9, 45], [38.91, 45.01]] }
   ]), []);
 });
+
+
+test('routingGeometry takes precedence over display-simplified geometry', () => {
+  const raw = [[38.9, 45], [38.905, 45.004], [38.91, 45.01]];
+  const display = [[38.9, 45], [38.91, 45.01]];
+  const factors = buildValhallaCostFactors([{
+    kind: 'quiet-feature', category: 'pedestrian-way',
+    geometry: display, routingGeometry: raw
+  }]);
+  assert.deepEqual(factors[0].geometry.coordinates, raw);
+});
