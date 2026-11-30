@@ -266,7 +266,7 @@ test('recommended pedestrian routes are not falsely labelled as mathematically s
 
 
 test('Valhalla quiet routing uses graph-matched OSM line factors and remains bounded', () => {
-  assert.match(source, /buildValhallaCostFactors\(features,\{maxFeatures:70,maxPoints:120\}\)/);
+  assert.match(source, /buildValhallaCostFactors\(features,\{maxFeatures:70,maxPoints:300\}\)/);
   assert.match(source, /alternates:2,linear_cost_factors:factors/);
   assert.match(source, /AbortSignal\.timeout\(7500\)/);
   assert.match(source, /routeInsideKrai\(candidate\)/);
