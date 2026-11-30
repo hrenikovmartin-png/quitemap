@@ -441,10 +441,14 @@ async function buildRoute(quiet,guard=null){
    try{
     const context=await contextPromise;
     if(context?.__error)throw context.__error;
+    routeQuietFeatures=context.quietFeatures;
+    autoReports=context.noiseSources;
+    drawReports();
     if(!context.quietFeatures.length&&!context.noiseSources.length)toast('В коридоре маршрута не найдены подходящие объекты OSM; используем доступные отметки и эвристику.');
    }catch(error){
     routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne([[a.lng,a.lat],[b.lng,b.lat]],feature)<500);
     autoReports=[];
+    drawReports();
     toast('Данные OSM для этого коридора недоступны. Маршрут будет построен по имеющимся отметкам и эвристике.');
    }
   }
@@ -700,14 +704,15 @@ async function loadRouteContext(start,end){
   store.set('osmRouteContextCache',{key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:normalized.slice(0,240)});
  }
  const split=splitOSMFeatures(normalized);
- routeQuietFeatures=split.quietFeatures.slice(0,100);
- autoReports=split.noiseFeatures.slice(0,140).map(feature=>({
+ const quietFeaturesForRoute=split.quietFeatures.slice(0,100);
+ const noiseSourcesForRoute=split.noiseFeatures.slice(0,140).map(feature=>({
   ...feature,id:feature.osmId,reason:feature.label,
   highway:feature.tags?.highway||null,railway:feature.tags?.railway||null,
   automatic:true
  }));
- drawReports();
- return {quietFeatures:routeQuietFeatures,noiseSources:autoReports};
+ // Keep this loader side-effect free: a slow response from an older route must not
+ // overwrite the noise context currently used by a newer route.
+ return {quietFeatures:quietFeaturesForRoute,noiseSources:noiseSourcesForRoute};
 }
 async function loadPlaces(){
  if(!kraiGeometry)return;
