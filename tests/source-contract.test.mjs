@@ -223,7 +223,7 @@ test('walking route provider retries and OSM enrichment have bounded deadlines',
   assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),5500\)/);
   assert.match(source, /if\(alternatives\)\{\s*attempts\.push\(\{\.\.\.baseBody,alternative_routes:/);
   assert.match(source, /if\(!attempts\.length\|\|alternatives\|\|polygons\)attempts\.push\(baseBody\)/);
-  assert.match(source, /const contextPromise=quiet\?loadRouteContext\(a,b\)\.catch/);
+  assert.match(source, /const contextPromise=quiet\?loadRouteContext\(a,b\)\.then\(async context=>\{/);
   assert.match(source, /routeQuietFeatures=split\.quietFeatures/);
   assert.match(source, /routeQuietFeatures=split\.quietFeatures;\s*autoReports=split\.noiseFeatures\.map/);
   assert.match(source, /routeBuildSequence\+\+;\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
