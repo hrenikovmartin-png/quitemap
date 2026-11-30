@@ -34,6 +34,10 @@ function elementCenter(element) {
 
 function classifyTags(tags = {}) {
   const highway = String(tags.highway || '');
+  const localSpeed = String(tags.maxspeed || '').match(/^\\s*(\\d+(?:\\.\\d+)?)\\s*(?:km\\/h|kmh)?\\s*$/i);
+  if (localSpeed && Number(localSpeed[1]) <= 30 && ['residential', 'unclassified', 'service'].includes(highway)) {
+    return { kind: 'quiet-feature', category: 'low-speed-street', label: 'Улица с ограничением скорости до 30 км/ч', confidence: 'low', weight: 0 };
+  }
   if (NOISE_ROAD_WEIGHTS[highway]) {
     const localRoad = highway === 'residential' || highway === 'unclassified';
     return {
