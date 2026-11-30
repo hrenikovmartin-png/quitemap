@@ -214,7 +214,8 @@ test('stopping GPS navigation invalidates an in-flight automatic reroute', () =>
 });
 
 test('walking route provider retries and OSM enrichment have bounded deadlines', () => {
-  assert.match(source, /const deadline=Date\.now\(\)\+24000/);\n  assert.match(source, /AbortSignal\.timeout\(remaining\(body\.alternative_routes\?8000:6500\)\)/);
+  assert.match(source, /const deadline=Date\.now\(\)\+24000/);
+  assert.match(source, /AbortSignal\.timeout\(remaining\(body\.alternative_routes\?8000:6500\)\)/);
   assert.match(source, /AbortSignal\.timeout\(remaining\(8000\)\)/);
   assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),5500\)/);
   assert.match(source, /if\(alternatives\)\{\s*attempts\.push\(\{\.\.\.baseBody,alternative_routes:/);
@@ -228,7 +229,8 @@ test('walking route provider retries and OSM enrichment have bounded deadlines',
   assert.match(source, /catch\(e\)\{if\(!isCurrent\(\)\)return;console\.error\(e\)/);
   assert.match(source, /if\(buildId===routeBuildSequence\)\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)/);
-  assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);\n  assert.doesNotMatch(source, /AbortSignal\.timeout\(10000\)/);\n  assert.doesNotMatch(source, /AbortSignal\.timeout\(14000\)/);
+  assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);
+  assert.doesNotMatch(source, /AbortSignal\.timeout\(10000\)/);\n  assert.doesNotMatch(source, /AbortSignal\.timeout\(14000\)/);
 });
 
 
