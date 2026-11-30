@@ -325,6 +325,32 @@ async function getFootRoute(coords,{alternatives=false}={}) {
   const orsDetail=orsError?' ORS: '+orsError.message:'';
   throw Error('Не удалось построить пеший маршрут. Проверьте доступность сети и сервисов маршрутизации.'+orsDetail+(fallbackError?' Резервный сервис: '+fallbackError.message:''));
 }
+async function getFossgisQuietCandidates(coords){
+ // Ask the independent FOSSGIS pedestrian graph for alternatives even when ORS
+ // succeeds with only its shortest route. This prevents ORS availability from
+ // silently deciding whether QuietWalk can compare a detour at all.
+ const path=coords.map(c=>c[0]+','+c[1]).join(';');
+ const url='https://routing.openstreetmap.de/routed-foot/route/v1/driving/'+path+'?alternatives=true&overview=full&geometries=geojson&steps=true';
+ try{
+  const response=await fetch(url,{headers:{'Accept':'application/json'},signal:AbortSignal.timeout(6500),cache:'no-store'});
+  if(!response.ok)throw Error('FOSSGIS alternatives HTTP '+response.status);
+  const data=await response.json();
+  if(data.code!=='Ok'||!Array.isArray(data.routes))throw Error('FOSSGIS alternatives: '+(data.message||data.code||'no routes'));
+  return data.routes.map(route=>{
+   const geometry=route?.geometry?.coordinates,distance=Number(route?.distance),duration=Number(route?.duration);
+   if(!Array.isArray(geometry)||geometry.length<2||!Number.isFinite(distance)||distance<=0||!Number.isFinite(duration)||duration<=0)return null;
+   const steps=(route.legs||[]).flatMap(leg=>leg.steps||[]).map(step=>{
+    const first=step.geometry?.coordinates?.[0];let index=0;
+    if(first){let best=Infinity;geometry.forEach((point,i)=>{const d=(point[0]-first[0])**2+(point[1]-first[1])**2;if(d<best){best=d;index=i}})}
+    const maneuver=step.maneuver||{},turn=['turn','roundabout','rotary'].includes(maneuver.type);
+    const direction=maneuver.modifier==='left'?'поверните налево':maneuver.modifier==='right'?'поверните направо':maneuver.modifier==='slight left'?'держитесь левее':maneuver.modifier==='slight right'?'держитесь правее':'продолжайте по маршруту';
+    return {instruction:turn?'Через несколько метров '+direction:(step.name?'Продолжайте по улице '+step.name:'Продолжайте движение'),way_points:[index,index]};
+   }).filter(step=>step.instruction);
+   const candidate={geometry:route.geometry,distance,duration,steps};
+   return routeInsideKrai(candidate)?candidate:null;
+  }).filter(Boolean);
+ }catch(error){console.warn('Independent FOSSGIS quiet alternatives unavailable:',error?.message||error);return []}
+}
 async function getValhallaQuietCandidates(coords,features){
  const factors=buildValhallaCostFactors(features,{maxFeatures:70,maxPoints:300});
  if(!factors.length)return [];
@@ -461,21 +487,23 @@ async function buildRoute(quiet,guard=null){
  setStatus(quiet?'Ищем альтернативный спокойный путь…':'Строим пеший маршрут…');$('quietBtn').disabled=$('fastBtn').disabled=true;
  try{
   const a=points[0],b=points[1],start=[a.lng,a.lat],finish=[b.lng,b.lat];
-  let chosen,base,detour=0,quietSelected=false,routeContextFeatures=[],guidedCandidates=[];
-  // Fetch OSM context in parallel with the base route so the user does not wait
-  // for two independent network operations one after another.
+  let chosen,base,detour=0,quietSelected=false,routeContextFeatures=[],guidedCandidates=[],fossgisCandidates=[];
+  // Collect independent graph alternatives and OSM evidence in parallel with
+  // the primary route. ORS returning one route must not disable quiet analysis.
+  const fossgisPromise=quiet?getFossgisQuietCandidates([start,finish]):Promise.resolve([]);
   const contextPromise=quiet?loadRouteContext(a,b).then(async context=>{
    if(!isCurrent())return {...context,guidedCandidates:[]};
    const guidedCandidates=await getValhallaQuietCandidates([start,finish],context.features||[]);
    return {...context,guidedCandidates};
-  }).catch(error=>({__error:error})):null;
+  }).catch(error=>({__error:error,guidedCandidates:[]})):null;
   base=await getFootRoute([start,finish],{alternatives:quiet});
   if(!isCurrent())return;
   if(quiet){
    setStatus('Анализируем тихие улицы, зелёные зоны и потенциальный шум…');
    try{
-    const context=await contextPromise;
+    const [context,independentCandidates]=await Promise.all([contextPromise,fossgisPromise]);
     if(!isCurrent())return;
+    fossgisCandidates=Array.isArray(independentCandidates)?independentCandidates:[];
     if(context?.__error)throw context.__error;
     guidedCandidates=Array.isArray(context.guidedCandidates)?context.guidedCandidates:[];
     const nearby=(context.features||[]).map(feature=>({feature,distance:minDistanceToReportsForOne(base.geometry.coordinates,feature)}))
@@ -503,7 +531,7 @@ async function buildRoute(quiet,guard=null){
   }
   if(!quiet){chosen=base;}
   else{
-   const candidates=[base,...(Array.isArray(base.alternatives)?base.alternatives:[]),...guidedCandidates];
+   const candidates=[base,...(Array.isArray(base.alternatives)?base.alternatives:[]),...guidedCandidates,...fossgisCandidates];
    const uniqueCandidates=[...new Map(candidates.filter(route=>route&&route.geometry?.coordinates?.length>=2)
     .map(route=>[route.geometry.coordinates.filter((_,i)=>i%Math.max(1,Math.floor(route.geometry.coordinates.length/24))===0).map(point=>point.map(value=>Number(value).toFixed(5)).join(',')).join(';'),route])).values()];
    const sensitivity=Number($('sensitivity').value);

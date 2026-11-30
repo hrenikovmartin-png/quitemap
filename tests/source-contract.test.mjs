@@ -185,7 +185,7 @@ test('quiet place map rendering draws detailed geometry only when every vertex i
 
 test('quiet routing requests native ORS alternatives and preserves the base route fallback', () => {
   assert.match(source, /alternative_routes:\{target_count:3,weight_factor:1\.4,share_factor:0\.6\}/);
-  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\),\.\.\.guidedCandidates\]/);
+  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\),\.\.\.guidedCandidates,\.\.\.fossgisCandidates\]/);
   assert.match(source, /getValhallaQuietCandidates\(\[start,finish\],context.features\|\|\[\]\)/);
   assert.match(source, /attempts\.push\(baseBody\)/);
 });
@@ -241,7 +241,7 @@ test('walking route provider retries and OSM enrichment have bounded deadlines',
 test('quiet routing asks the pedestrian graph to avoid mapped noise and favor mapped footways', () => {
   assert.match(source, /linear_cost_factors:factors/);
   assert.match(source, /getValhallaQuietCandidates\(\[start,finish\],context.features\|\|\[\]\)/);
-  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\),\.\.\.guidedCandidates\]/);
+  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\),\.\.\.guidedCandidates,\.\.\.fossgisCandidates\]/);
   assert.doesNotMatch(source, /getFootRoute\(\[start,\[mid\.lng,mid\.lat\],finish\]\)/);
 });
 
