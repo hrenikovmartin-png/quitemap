@@ -259,7 +259,7 @@ try {
     distance: document.getElementById('distance')?.textContent || '',
     toast: document.getElementById('toast')?.textContent || ''
   }));
-  if (!fallbackResult.title.includes('Тихий маршрут') || !fallbackResult.status.includes('построен') || !fallbackResult.distance || !fallbackResult.description.includes('более спокойный вариант может заметно отличаться')) {
+  if (!fallbackResult.title.includes('Кратчайший пеший маршрут') || !fallbackResult.status.includes('Построен кратчайший пеший маршрут') || !fallbackResult.distance || !fallbackResult.description.includes('более спокойный вариант может заметно отличаться')) {
     throw new Error('Quiet route Valhalla fallback / user warning check failed: ' + JSON.stringify(fallbackResult));
   }
   console.log('PASS: quiet route is built through Valhalla when ORS is unavailable.');
@@ -285,7 +285,7 @@ try {
     status: document.getElementById('mapStatus')?.textContent || '',
     distance: document.getElementById('distance')?.textContent || ''
   }));
-  if (!fossgisResult.title.includes('Тихий маршрут') || !fossgisResult.status.includes('построен') || !fossgisResult.distance) {
+  if (!fossgisResult.title.includes('Кратчайший пеший маршрут') || !fossgisResult.status.includes('Построен кратчайший пеший маршрут') || !fossgisResult.distance) {
     throw new Error('Quiet route FOSSGIS final fallback check failed: ' + JSON.stringify(fossgisResult));
   }
   console.log('PASS: FOSSGIS remains usable when both ORS and Valhalla are unavailable.');
