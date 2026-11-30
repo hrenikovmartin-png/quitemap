@@ -117,3 +117,34 @@ test('an alternative with negligible evidence advantage is rejected', async () =
   const detour = { id: 'detour', distance: 1050 };
   assert.equal(chooseQuietRouteCandidate(base, [detour], route => route === base ? 10 : 9.5), base);
 });
+
+
+test('duplicate OSM segments of the same road class do not multiply noise exposure', () => {
+  const route = [[38.9, 45], [38.91, 45.01]];
+  const one = computeRouteNoisePenalty(route, [
+    { distance: 0, highway: 'primary', automatic: true }
+  ], distance);
+  const many = computeRouteNoisePenalty(route, [
+    { distance: 0, highway: 'primary', automatic: true },
+    { distance: 0, highway: 'primary', automatic: true },
+    { distance: 0, highway: 'primary', automatic: true }
+  ], distance);
+  assert.equal(many, one);
+});
+
+test('noise exposure is averaged along travelled distance rather than triggered by one nearby point', () => {
+  const route = [[0, 0], [1, 0]];
+  const localized = computeRouteNoisePenalty(route, [{ highway: 'primary' }],
+    points => points[0][0] < 0.2 ? 0 : 1000);
+  const continuous = computeRouteNoisePenalty(route, [{ highway: 'primary' }], () => 0);
+  assert.ok(localized > 0);
+  assert.ok(localized < continuous * 0.35);
+});
+
+test('green-space proximity is weak supporting evidence, not a substitute for noise exposure', () => {
+  const route = [[38.9, 45], [38.91, 45.01]];
+  const green = computeRoutePreference(route, [], [{ category: 'green-space', distance: 0 }], distance);
+  const busyRoad = computeRoutePreference(route, [{ highway: 'primary', distance: 0 }], [], distance);
+  assert.ok(green.quietBonus < 20);
+  assert.ok(busyRoad.noisePenalty > green.quietBonus);
+});
