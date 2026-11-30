@@ -236,7 +236,7 @@ try {
   await page.click('#quietBtn');
   await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Построен кратчайший пеший маршрут'), { timeout: 15000 });
   const singleRouteTitle = await page.locator('#routeTitle').textContent();
-  if (singleRouteTitle !== 'Кратчайший пеший маршрут' || waypointRequestCount !== waypointsBeforeSingleRoute) {
+  if (singleRouteTitle !== 'Обычный пеший маршрут' || waypointRequestCount !== waypointsBeforeSingleRoute) {
     throw new Error('Single-route provider result triggered a speculative detour or false quiet label: ' + JSON.stringify({ singleRouteTitle, waypointRequestCount, waypointsBeforeSingleRoute }));
   }
   returnSingleOrsRoute = false;
@@ -246,7 +246,7 @@ try {
   // Regression: a normal walking route must also call ORS. Previously the
   // request-attempt array was empty when alternatives and avoid-polygons were off.
   await page.click('#fastBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 15000 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Обычный пеший маршрут построен'), { timeout: 15000 });
   if (plainOrsRequestCount < 1) throw new Error('Regular walking route skipped ORS and did not send a plain request.');
   console.log('PASS: regular walking route sends a plain ORS request.');
   
@@ -359,12 +359,12 @@ try {
   await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Адыгея'), { timeout: 15000 });
   await page.evaluate(() => window.qwUseSearch());
   await page.click('#fastBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 20000 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Обычный пеший маршрут построен'), { timeout: 20000 });
   const adygeaRoute = await page.evaluate(() => ({
     title: document.getElementById('routeTitle')?.textContent || '',
     distance: document.getElementById('distance')?.textContent || ''
   }));
-  if (!adygeaRoute.title.includes('Кратчайший пеший маршрут') || !adygeaRoute.distance) {
+  if (!adygeaRoute.title.includes('Обычный пеший маршрут') || !adygeaRoute.distance) {
     throw new Error('Walking route inside Adygea was not built: ' + JSON.stringify(adygeaRoute));
   }
   console.log('PASS: pedestrian route calculation is accepted inside Adygea.');
