@@ -148,3 +148,17 @@ test('green-space proximity is weak supporting evidence, not a substitute for no
   assert.ok(green.quietBonus < 20);
   assert.ok(busyRoad.noisePenalty > green.quietBonus);
 });
+
+
+test('displayed quietness score is not inflated by duplicated OSM ways', () => {
+  const route = [[38.9, 45], [38.91, 45.01]];
+  const one = computeQuietnessScore(route, [
+    { highway: 'primary', distance: 0 }
+  ], distance);
+  const many = computeQuietnessScore(route, [
+    { highway: 'primary', distance: 0 },
+    { highway: 'primary', distance: 0 },
+    { highway: 'primary', distance: 0 }
+  ], distance);
+  assert.equal(many, one);
+});
