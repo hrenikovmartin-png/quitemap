@@ -474,11 +474,11 @@ async function buildRoute(quiet,guard=null){
    const high=Number($('sensitivity').value)===3;const maxDetour=directM<1500?(high?1.3:1.18):(high?1.65:1.45);const maxExtra=high?600:400;
    const noSpike=r=>r.geometry.coordinates.every(p=>haversine(p,start)+haversine(p,finish)<=directM*1.5+120);
    const acceptable=candidates.filter(r=>r.distance<=base.distance*maxDetour&&r.distance-base.distance<=maxExtra&&r.distance>=base.distance*1.015&&noSpike(r));
-   if(autoReports.length===0&&reports.length===0&&routeQuietFeatures.length===0)toast('Нет данных о шумных объектах и тихой инфраструктуре: используется эвристический обход.');
+   if(autoReports.length===0&&reports.length===0&&routeQuietFeatures.length===0)toast('Нет картографических данных о шуме и тихой инфраструктуре. Показан кратчайший маршрут без гарантии тишины.');
    if(!acceptable.length)toast('Тихого обхода без большого крюка не нашлось, оставлен кратчайший путь');
    // Обход выбирается только при реальном преимуществе по картографическим данным.
    // Сам по себе крюк не делает маршрут тише.
-   const preference=route=>{const compact=simplifyNoiseGeometry(route.geometry.coordinates,120,12);return computeRoutePreference(compact,[...reports,...autoReports],routeQuietFeatures,(_,feature)=>minDistanceToReportsForOne(compact,feature),Number($('sensitivity').value))?.score??routeNoisePenalty({...route,geometry:{...route.geometry,coordinates:compact}})};
+   const preference=route=>{const compact=simplifyNoiseGeometry(route.geometry.coordinates,120,12);return computeRoutePreference(compact,[...reports,...autoReports],routeQuietFeatures,(sample,feature)=>minDistanceToReportsForOne(sample,feature),Number($('sensitivity').value))?.score??routeNoisePenalty({...route,geometry:{...route.geometry,coordinates:compact}})};
    chosen=chooseQuietRouteCandidate(base,acceptable,preference,1);
    detour=Math.max(0,(chosen.distance/base.distance-1)*100);
   }
