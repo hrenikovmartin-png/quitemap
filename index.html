@@ -326,7 +326,7 @@ async function getFootRoute(coords,{alternatives=false}={}) {
   throw Error('Не удалось построить пеший маршрут. Проверьте доступность сети и сервисов маршрутизации.'+orsDetail+(fallbackError?' Резервный сервис: '+fallbackError.message:''));
 }
 async function getValhallaQuietCandidates(coords,features){
- const factors=buildValhallaCostFactors(features,{maxFeatures:70,maxPoints:120});
+ const factors=buildValhallaCostFactors(features,{maxFeatures:70,maxPoints:300});
  if(!factors.length)return [];
  const locations=coords.map(c=>({lon:+c[0],lat:+c[1]}));
  try{
@@ -734,9 +734,11 @@ async function loadRouteContext(start,end){
  }else{
   const data=await requestOverpass(buildOverpassRouteQuery(bounds),5500);
   normalized=normalizeOSMFeatures(data.elements,inKrasnodarKrai).map(feature=>{
-   const geometry=Array.isArray(feature.geometry)&&feature.geometry.every(point=>inKrasnodarKrai(point[1],point[0]))
-    ?simplifyNoiseGeometry(feature.geometry,100,12):null;
-   return {...feature,geometry};
+   const rawGeometry=Array.isArray(feature.geometry)&&feature.geometry.every(point=>inKrasnodarKrai(point[1],point[0]))
+    ?feature.geometry:null;
+   const routingGeometry=rawGeometry&&rawGeometry.length<=300?rawGeometry:null;
+   const geometry=rawGeometry?simplifyNoiseGeometry(rawGeometry,100,12):null;
+   return {...feature,geometry,routingGeometry};
   });
  }
  // Keep a compact cache of evidence near the direct corridor. Final selection
