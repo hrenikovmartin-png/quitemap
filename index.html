@@ -464,7 +464,10 @@ async function buildRoute(quiet,guard=null){
   let chosen,base,detour=0,quietSelected=false,routeContextFeatures=[],guidedCandidates=[];
   // Fetch OSM context in parallel with the base route so the user does not wait
   // for two independent network operations one after another.
-  const contextPromise=quiet?loadRouteContext(a,b).catch(error=>({__error:error})):null;
+  const contextPromise=quiet?loadRouteContext(a,b).then(async context=>{
+   const guidedCandidates=await getValhallaQuietCandidates([start,finish],context.features||[]);
+   return {...context,guidedCandidates};
+  }).catch(error=>({__error:error})):null;
   base=await getFootRoute([start,finish],{alternatives:quiet});
   if(!isCurrent())return;
   if(quiet){
@@ -473,6 +476,7 @@ async function buildRoute(quiet,guard=null){
     const context=await contextPromise;
     if(!isCurrent())return;
     if(context?.__error)throw context.__error;
+    guidedCandidates=Array.isArray(context.guidedCandidates)?context.guidedCandidates:[];
     const nearby=(context.features||[]).map(feature=>({feature,distance:minDistanceToReportsForOne(base.geometry.coordinates,feature)}))
      .filter(item=>Number.isFinite(item.distance)&&item.distance<2500);
     const quietRelevant=nearby.filter(item=>item.feature.kind==='quiet-feature')
@@ -498,11 +502,6 @@ async function buildRoute(quiet,guard=null){
   }
   if(!quiet){chosen=base;}
   else{
-   if(routeContextFeatures.length){
-    setStatus('Ищем обход по спокойным улицам и пешеходным дорожкам…');
-    guidedCandidates=await getValhallaQuietCandidates([start,finish],routeContextFeatures);
-    if(!isCurrent())return;
-   }
    const candidates=[base,...(Array.isArray(base.alternatives)?base.alternatives:[]),...guidedCandidates];
    const uniqueCandidates=[...new Map(candidates.filter(route=>route&&route.geometry?.coordinates?.length>=2)
     .map(route=>[route.geometry.coordinates.filter((_,i)=>i%Math.max(1,Math.floor(route.geometry.coordinates.length/24))===0).map(point=>point.map(value=>Number(value).toFixed(5)).join(',')).join(';'),route])).values()];
