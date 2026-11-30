@@ -323,22 +323,17 @@ function minDistanceToReports(coords){if(!reports.length)return 99999;let min=99
 function routeNoisePenalty(route){return computeRouteNoisePenalty(route.geometry.coordinates,[...reports,...autoReports],minDistanceToReportsForOne,Number($('sensitivity').value))}
 function routeNoiseExplanation(base,chosen){
  const sources=[...reports,...autoReports];
- const baseCompact=simplifyNoiseGeometry(base.geometry.coordinates,120,12),chosenCompact=simplifyNoiseGeometry(chosen.geometry.coordinates,120,12);
- const differences=sources.map(source=>({reason:source.reason||'шумовой объект',before:minDistanceToReportsForOne(baseCompact,source),after:minDistanceToReportsForOne(chosenCompact,source)}))
-  .filter(item=>Number.isFinite(item.before)&&Number.isFinite(item.after)&&item.before<380&&item.after-item.before>45)
-  .sort((a,b)=>(b.after-b.before)-(a.after-a.before)).slice(0,3);
- const quietEvidence=routeQuietFeatures.map(feature=>({label:feature.label||'тихая инфраструктура',before:minDistanceToReportsForOne(baseCompact,feature),after:minDistanceToReportsForOne(chosenCompact,feature)}))
-  .filter(item=>Number.isFinite(item.before)&&Number.isFinite(item.after)&&item.after<180&&item.before-item.after>20)
-  .sort((a,b)=>a.after-b.after).slice(0,2);
- const parts=[];
- if(differences.length)parts.push('дальше от '+differences.map(item=>item.reason.toLowerCase()).join(', '));
- const uniqueQuiet=[...new Set(quietEvidence.map(item=>item.label.toLowerCase()))];
- if(uniqueQuiet.length)parts.push('ближе к '+uniqueQuiet.join(' и '));
- if(parts.length)return 'Почему этот вариант может быть тише: он '+parts.join('; ')+'. Данные OpenStreetMap и расчётная модель, не измерение дБ.';
  if(!sources.length&&!routeQuietFeatures.length)return 'Шумовые и тихие объекты в коридоре маршрута не найдены. Сравнение ограничено длиной и временем.';
- const reduction=routeNoisePenalty(base)-routeNoisePenalty(chosen);
- if(reduction>1)return 'Модельная экспозиция к потенциальным источникам ниже на '+Math.round(reduction)+' условных единиц. Это не децибелы.';
- return 'Заметного преимущества по доступным данным OSM не обнаружено; выбран компромисс по длине и времени. Оценка не является измерением дБ.';
+ const evaluate=route=>computeRoutePreference(
+  route.geometry.coordinates,sources,routeQuietFeatures,
+  (sample,feature)=>minDistanceToReportsForOne(sample,feature),
+  Number($('sensitivity').value)
+ );
+ const before=evaluate(base),after=evaluate(chosen);
+ if(!before||!after)return 'Недостаточно данных для надёжного сравнения вариантов.';
+ const improvement=before.score-after.score;
+ if(improvement>1)return 'Сводная модельная оценка потенциального шума и картографических признаков ниже на '+Math.round(improvement)+' условных единиц. Это не децибелы и не гарантия фактической тишины.';
+ return 'Заметного преимущества по доступным данным OpenStreetMap не обнаружено; выбран компромисс по длине и времени. Оценка не является измерением дБ.';
 }
 
 function simplifyNoiseGeometry(coords,maxPoints=180,toleranceMeters=8){
