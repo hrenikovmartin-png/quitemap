@@ -162,3 +162,16 @@ test('displayed quietness score is not inflated by duplicated OSM ways', () => {
   ], distance);
   assert.equal(many, one);
 });
+
+
+test('residential roads contribute less mapped exposure than major roads', () => {
+  const route = [[38.9, 45], [38.91, 45.01]];
+  const local = computeRouteNoisePenalty(route, [
+    { distance: 0, highway: 'residential', automatic: true, weight: 0.45 }
+  ], distance);
+  const primary = computeRouteNoisePenalty(route, [
+    { distance: 0, highway: 'primary', automatic: true, weight: 1.7 }
+  ], distance);
+  assert.ok(local > 0);
+  assert.ok(local < primary);
+});
