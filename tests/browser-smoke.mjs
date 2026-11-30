@@ -37,6 +37,8 @@ try {
   let delayedOrsRequestStarted = false;
   let forceOrsFailure = false;
   let forceValhallaFailure = false;
+  let returnSingleOrsRoute = false;
+  let waypointRequestCount = 0;
   await page.addInitScript(async () => {
     const legacy = await caches.open('quietwalk-shell-v2');
     await legacy.put(new Request(new URL('legacy-cache-probe', location.href)), new Response('stale'));
@@ -90,12 +92,13 @@ try {
     if (body.alternative_routes) nativeAlternativesRequested = true;
     else plainOrsRequestCount++;
     const coords = body.coordinates || [];
+    if (coords.length > 2) waypointRequestCount++;
     const start = coords[0], end = coords[coords.length - 1];
     const base = { type: 'Feature', geometry: { type: 'LineString', coordinates: [start, end] }, properties: { summary: { distance: 1500, duration: 1000 }, segments: [] } };
     const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.0024];
     const alternative = { type: 'Feature', geometry: { type: 'LineString', coordinates: [start, mid, end] }, properties: { summary: { distance: 1570, duration: 1050 }, segments: [] } };
     const waypoint = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { summary: { distance: 1650, duration: 1100 }, segments: [] } };
-    await route.fulfill({ status: 200, contentType: 'application/geo+json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ type: 'FeatureCollection', features: coords.length === 2 ? [base, alternative] : [waypoint] }) });
+    await route.fulfill({ status: 200, contentType: 'application/geo+json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ type: 'FeatureCollection', features: coords.length === 2 ? (returnSingleOrsRoute ? [base] : [base, alternative]) : [waypoint] }) });
   });
   const response = await page.goto('http://127.0.0.1:4173/index.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
   if (!response?.ok()) throw new Error('index.html did not load successfully');
@@ -226,10 +229,24 @@ try {
   }
   console.log('PASS: quiet route is built from mocked ORS alternatives and mapped noise evidence.');
 
+  // Regression: a provider that returns only the shortest route must not trigger
+  // a slow series of speculative waypoint requests or label the result as quiet.
+  returnSingleOrsRoute = true;
+  const waypointsBeforeSingleRoute = waypointRequestCount;
+  await page.click('#quietBtn');
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Построен обычный пеший маршрут'), null, { timeout: 15000 });
+  const singleRouteTitle = await page.locator('#routeTitle').textContent();
+  if (singleRouteTitle !== 'Обычный пеший маршрут' || waypointRequestCount !== waypointsBeforeSingleRoute) {
+    throw new Error('Single-route provider result triggered a speculative detour or false quiet label: ' + JSON.stringify({ singleRouteTitle, waypointRequestCount, waypointsBeforeSingleRoute }));
+  }
+  returnSingleOrsRoute = false;
+  console.log('PASS: missing provider alternatives do not trigger speculative waypoint routing.');
+
+
   // Regression: a normal walking route must also call ORS. Previously the
   // request-attempt array was empty when alternatives and avoid-polygons were off.
   await page.click('#fastBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 15000 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Обычный пеший маршрут построен'), { timeout: 15000 });
   if (plainOrsRequestCount < 1) throw new Error('Regular walking route skipped ORS and did not send a plain request.');
   console.log('PASS: regular walking route sends a plain ORS request.');
   
@@ -342,12 +359,12 @@ try {
   await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Адыгея'), { timeout: 15000 });
   await page.evaluate(() => window.qwUseSearch());
   await page.click('#fastBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 20000 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Обычный пеший маршрут построен'), { timeout: 20000 });
   const adygeaRoute = await page.evaluate(() => ({
     title: document.getElementById('routeTitle')?.textContent || '',
     distance: document.getElementById('distance')?.textContent || ''
   }));
-  if (!adygeaRoute.title.includes('Кратчайший пеший маршрут') || !adygeaRoute.distance) {
+  if (!adygeaRoute.title.includes('Обычный пеший маршрут') || !adygeaRoute.distance) {
     throw new Error('Walking route inside Adygea was not built: ' + JSON.stringify(adygeaRoute));
   }
   console.log('PASS: pedestrian route calculation is accepted inside Adygea.');

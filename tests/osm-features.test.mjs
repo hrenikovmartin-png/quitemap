@@ -38,11 +38,16 @@ test('parks and pedestrian ways are classified from explicit OSM tags', () => {
   assert.ok(features.every(feature => feature.source === 'OpenStreetMap'));
 });
 
-test('ordinary residential roads are not assumed to be quiet', () => {
+test('residential and unclassified roads are weak potential-noise evidence, not quietness guarantees', () => {
   const features = normalizeOSMFeatures([
-    { type: 'way', id: 1, center: { lat: 45, lon: 39 }, tags: { highway: 'residential' } }
+    { type: 'way', id: 1, center: { lat: 45, lon: 39 }, tags: { highway: 'residential' } },
+    { type: 'way', id: 2, center: { lat: 45.01, lon: 39.01 }, tags: { highway: 'unclassified' } }
   ], inside);
-  assert.deepEqual(features, []);
+  assert.equal(features.length, 2);
+  assert.ok(features.every(feature => feature.kind === 'noise'));
+  assert.ok(features.every(feature => feature.category === 'local-road'));
+  assert.ok(features.every(feature => feature.confidence === 'low'));
+  assert.ok(features.every(feature => feature.weight < 0.6));
 });
 
 test('major roads, railways and industrial land are classified as potential noise', () => {
@@ -110,9 +115,12 @@ test('route-corridor query requests both quiet and noise evidence with geometry'
   assert.match(query, /natural=wood/);
   assert.match(query, /highway.*footway/);
   assert.match(query, /highway.*motorway/);
+  assert.match(query, /unclassified/);
+  assert.match(query, /way\[highway=residential\]/);
   assert.match(query, /railway/);
   assert.match(query, /industrial/);
   assert.match(query, /out geom tags/);
+  assert.match(query, /out center tags/);
 });
 
 test('route-corridor query rejects invalid bounds', () => {

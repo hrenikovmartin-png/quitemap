@@ -1,7 +1,7 @@
 const ROAD_RADIUS = {
   motorway: 520, motorway_link: 420, trunk: 460, trunk_link: 380,
   primary: 360, primary_link: 300, secondary: 260, secondary_link: 220,
-  tertiary: 190, tertiary_link: 160
+  tertiary: 190, tertiary_link: 160, unclassified: 130, residential: 120
 };
 
 const SENSITIVITY = { 1: 0.8, 2: 1, 3: 1.25 };
@@ -73,22 +73,43 @@ function sampleRoute(coords, maxSamples = 150, spacingMeters = 35) {
   return samples;
 }
 
+function noiseGroup(report) {
+  if (report?.railway) return 'railway';
+  if (report?.highway) return 'road:' + String(report.highway);
+  const reason = String(report?.reason || '').toLowerCase();
+  if (reason.includes('промышлен')) return 'industrial';
+  if (reason.includes('коммерч')) return 'commercial';
+  if (reason.includes('стадион')) return 'stadium';
+  if (reason.includes('заправ')) return 'fuel';
+  if (reason.includes('ночн')) return 'nightlife';
+  return 'manual:' + reason.slice(0, 60);
+}
+
 /**
- * Returns a relative route penalty (not decibels). Larger values mean
- * greater mapped exposure to potentially noisy OSM features.
+ * Route exposure is averaged over travelled distance. OSM ways are grouped by
+ * source class and only the strongest nearby segment in each class contributes
+ * at each sample, so a road split into many OSM ways is not counted repeatedly.
  */
 export function computeRouteNoisePenalty(coords, reports, distanceToReport, sensitivity = 2) {
   if (!validCoordinates(coords) || !Array.isArray(reports) ||
       typeof distanceToReport !== 'function') return Infinity;
-  let penalty = 0;
-  for (const report of reports) {
-    const distance = distanceToReport(coords, report);
-    if (!Number.isFinite(distance) || distance < 0) continue;
-    const profile = sourceProfile(report, sensitivity);
-    const proximity = Math.max(0, 1 - distance / profile.radius);
-    penalty += proximity * profile.weight * 100;
+  if (!reports.length) return 0;
+  const samples = sampleRoute(coords, 100, 60);
+  if (!samples.length) return Infinity;
+  let totalExposure = 0;
+  for (const sample of samples) {
+    const strongestByGroup = new Map();
+    for (const report of reports) {
+      const distance = distanceToReport([sample], report);
+      if (!Number.isFinite(distance) || distance < 0) continue;
+      const profile = sourceProfile(report, sensitivity);
+      const exposure = Math.max(0, 1 - distance / profile.radius) * profile.weight;
+      const group = noiseGroup(report);
+      strongestByGroup.set(group, Math.max(strongestByGroup.get(group) || 0, exposure));
+    }
+    for (const exposure of strongestByGroup.values()) totalExposure += exposure;
   }
-  return penalty;
+  return totalExposure / samples.length * 100;
 }
 
 /**
@@ -102,14 +123,16 @@ export function computeQuietnessScore(coords, reports, distanceToReport, sensiti
   if (!samples.length) return null;
   let totalExposure = 0;
   for (const sample of samples) {
-    let exposure = 0;
+    const strongestByGroup = new Map();
     for (const report of reports) {
       const distance = distanceToReport([sample], report);
       if (!Number.isFinite(distance) || distance < 0) continue;
       const profile = sourceProfile(report, sensitivity);
-      exposure += profile.weight * Math.max(0, 1 - distance / profile.radius);
+      const exposure = profile.weight * Math.max(0, 1 - distance / profile.radius);
+      const group = noiseGroup(report);
+      strongestByGroup.set(group, Math.max(strongestByGroup.get(group) || 0, exposure));
     }
-    totalExposure += exposure;
+    for (const exposure of strongestByGroup.values()) totalExposure += exposure;
   }
   const averageExposure = totalExposure / samples.length;
   return Math.max(0, Math.min(100, Math.round(100 * Math.exp(-1.2 * averageExposure))));
@@ -117,7 +140,7 @@ export function computeQuietnessScore(coords, reports, distanceToReport, sensiti
 
 
 const QUIET_FEATURE_PROFILES = {
-  'green-space': { radius: 260, weight: 1.4, group: 'green' },
+  'green-space': { radius: 180, weight: 0.35, group: 'green' },
   'pedestrian-way': { radius: 75, weight: 1.8, group: 'pedestrian' },
   'hiking-route': { radius: 100, weight: 1.6, group: 'pedestrian' },
   'calm-street': { radius: 70, weight: 1.3, group: 'calm-street' },
@@ -126,26 +149,40 @@ const QUIET_FEATURE_PROFILES = {
 };
 
 /**
- * Returns a 0–100 evidence bonus for mapped green and pedestrian features.
- * This is a map-derived heuristic, not an acoustic measurement or guarantee.
- * The best feature in each group is used to limit duplicate OSM-tag inflation.
+ * Quiet evidence is evaluated along the route, not from one closest point.
+ * Green space is deliberately weak evidence; mapped pedestrian ways and
+ * traffic-calmed streets carry more weight. Duplicate OSM ways are grouped.
  */
 export function computeRouteQuietFeatureBonus(coords, features, distanceToFeature, sensitivity = 2) {
   if (!validCoordinates(coords) || !Array.isArray(features) ||
       typeof distanceToFeature !== 'function') return null;
+  if (!features.length) return 0;
+  const samples = sampleRoute(coords, 100, 60);
+  if (!samples.length) return null;
   const scale = SENSITIVITY[sensitivity] || SENSITIVITY[2];
-  const bestByGroup = new Map();
+  const bestByGroupAtRoute = new Map();
   for (const feature of features) {
     const profile = QUIET_FEATURE_PROFILES[feature?.category];
     if (!profile) continue;
-    const distance = distanceToFeature(coords, feature);
-    if (!Number.isFinite(distance) || distance < 0) continue;
-    const proximity = Math.max(0, 1 - distance / (profile.radius * scale));
-    const value = proximity * profile.weight;
-    bestByGroup.set(profile.group, Math.max(bestByGroup.get(profile.group) || 0, value));
+    const group = profile.group;
+    const values = bestByGroupAtRoute.get(group) || new Float64Array(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      const distance = distanceToFeature([samples[i]], feature);
+      if (!Number.isFinite(distance) || distance < 0) continue;
+      const proximity = Math.max(0, 1 - distance / (profile.radius * scale));
+      const value = proximity * profile.weight;
+      if (value > values[i]) values[i] = value;
+    }
+    bestByGroupAtRoute.set(group, values);
   }
-  const evidence = [...bestByGroup.values()].reduce((sum, value) => sum + value, 0);
-  return Math.max(0, Math.min(100, Math.round(100 * (1 - Math.exp(-0.55 * evidence)))));
+  let total = 0;
+  for (let i = 0; i < samples.length; i++) {
+    let evidence = 0;
+    for (const values of bestByGroupAtRoute.values()) evidence += values[i];
+    total += evidence;
+  }
+  const averageEvidence = total / samples.length;
+  return Math.max(0, Math.min(100, Math.round(100 * (1 - Math.exp(-0.55 * averageEvidence)))));
 }
 
 /**
@@ -159,7 +196,7 @@ export function computeRoutePreference(coords, noiseSources, quietFeatures, dist
   return {
     noisePenalty,
     quietBonus,
-    score: noisePenalty - quietBonus * 1.25
+    score: noisePenalty - quietBonus * 0.4
   };
 }
 
