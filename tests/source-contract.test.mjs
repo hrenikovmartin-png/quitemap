@@ -135,6 +135,8 @@ test('quiet route loads corridor OSM evidence and scores both noise and quiet in
 test('route-context cache is bounded and quiet-feature geometries outside the region are discarded', () => {
   assert.match(source, /version:2,key:cacheKey/);
   assert.match(source, /cached\.version===2/);
+  assert.match(source, /cached\.features\.length>0/);
+  assert.match(source, /if\(ranked\.length&&\(!cached/);
   assert.match(source, /expiresAt:Date\.now\(\)\+2\*60\*60\*1000/);
   assert.match(source, /features:ranked/);
   assert.match(source, /feature\.geometry\.every\(point=>inKrasnodarKrai\(point\[1\],point\[0\]\)\)/);
