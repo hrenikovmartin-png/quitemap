@@ -140,8 +140,8 @@ test('route-context cache is bounded and quiet-feature geometries outside the re
   assert.match(source, /expiresAt:Date\.now\(\)\+2\*60\*60\*1000/);
   assert.match(source, /features:ranked/);
   assert.match(source, /feature\.geometry\.every\(point=>inKrasnodarKrai\(point\[1\],point\[0\]\)\)/);
-  assert.match(source, /const relevant=\(context\.features\|\|\[\]\)\.map\(feature=>\(\{feature,distance:minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)\}\)\)/);
-  assert.match(source, /\.filter\(item=>Number\.isFinite\(item\.distance\)&&item\.distance<1250\)/);
+  assert.match(source, /const nearby=\(context\.features\|\|\[\]\)\.map\(feature=>\(\{feature,distance:minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)\}\)\)/);
+  assert.match(source, /\.filter\(item=>Number\.isFinite\(item\.distance\)&&item\.distance<2500\)/);
 });
 
 test('all selected route candidates remain subject to the existing exact regional geometry guard', () => {
@@ -184,13 +184,13 @@ test('quiet place map rendering draws detailed geometry only when every vertex i
 
 test('quiet routing requests native ORS alternatives and preserves the base route fallback', () => {
   assert.match(source, /alternative_routes:\{target_count:3,weight_factor:1\.4,share_factor:0\.6\}/);
-  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
-  assert.match(source, /if\(candidates\.length===1\)/);
+  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\),\.\.\.guidedCandidates\]/);
+  assert.match(source, /getValhallaQuietCandidates\(\[start,finish\],routeContextFeatures\)/);
   assert.match(source, /attempts\.push\(baseBody\)/);
 });
 
 test('quiet-route labels only claim a quiet alternative when a different route was selected', () => {
-  assert.match(source, /quietSelected=!!\(quiet&&chosen!==base&&detour>=1\.5\)/);
+  assert.match(source, /quietSelected=!!\(quiet&&chosen!==base\)/);
   assert.match(source, /lastRoute=\{quiet:quietSelected/);
   assert.match(source, /routeTitle'\)\.textContent=quietSelected\?'Тихий маршрут'/);
   assert.match(source, /Не найден подходящий альтернативный путь с преимуществом/);
@@ -204,8 +204,8 @@ test('route provider failures report both ORS and public fallback diagnostics wi
 
 
 test('quiet-route detour limits keep the direct-distance value in scope with or without provider alternatives', () => {
-  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\];\s*const directM=haversine\(start,finish\)/);
-  assert.match(source, /const high=Number\(\$\('sensitivity'\)\.value\)===3;const maxDetour=directM/);
+  assert.match(source, /const maxDetour=base\.distance<2000\?/);
+  assert.match(source, /const maxExtra=sensitivity===1\?550:sensitivity===3\?1400:950/);
 });
 
 
@@ -223,8 +223,8 @@ test('walking route provider retries and OSM enrichment have bounded deadlines',
   assert.match(source, /if\(alternatives\)\{\s*attempts\.push\(\{\.\.\.baseBody,alternative_routes:/);
   assert.match(source, /if\(!attempts\.length\|\|alternatives\|\|polygons\)attempts\.push\(baseBody\)/);
   assert.match(source, /const contextPromise=quiet\?loadRouteContext\(a,b\)\.catch/);
-  assert.match(source, /routeQuietFeatures=split\.quietFeatures\.slice\(0,90\)/);
-  assert.match(source, /routeQuietFeatures=split\.quietFeatures\.slice\(0,90\);\s*autoReports=split\.noiseFeatures\.slice\(0,130\)/);
+  assert.match(source, /routeQuietFeatures=split\.quietFeatures/);
+  assert.match(source, /routeQuietFeatures=split\.quietFeatures;\s*autoReports=split\.noiseFeatures\.map/);
   assert.match(source, /routeBuildSequence\+\+;\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.match(source, /const buildId=\+\+routeBuildSequence/);
   assert.match(source, /if\(!isCurrent\(\)\)return/);
@@ -237,16 +237,17 @@ test('walking route provider retries and OSM enrichment have bounded deadlines',
 });
 
 
-test('quiet routing does not launch serial artificial-waypoint requests when alternatives are missing', () => {
-  assert.match(source, /Маршрутизатор не вернул альтернативные варианты/);
+test('quiet routing asks the pedestrian graph to avoid mapped noise and favor mapped footways', () => {
+  assert.match(source, /linear_cost_factors:factors/);
+  assert.match(source, /getValhallaQuietCandidates\(\[start,finish\],routeContextFeatures\)/);
+  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\),\.\.\.guidedCandidates\]/);
   assert.doesNotMatch(source, /getFootRoute\(\[start,\[mid\.lng,mid\.lat\],finish\]\)/);
-  assert.doesNotMatch(source, /const offsets=\[0\.10,0\.20\]/);
 });
 
 test('quiet route context is ranked against the actual routed geometry before scoring', () => {
   assert.match(source, /minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)/);
   assert.match(source, /\.filter\(item=>Number\.isFinite\(item\.distance\)&&item\.distance<1250\)/);
-  assert.match(source, /\.sort\(\(a,b\)=>a\.distance-b\.distance\)\.slice\(0,220\)/);
+  assert.match(source, /\.sort\(\(a,b\)=>a\.distance-b\.distance\)\.slice\(0,160\)/);
 });
 
 
@@ -261,4 +262,19 @@ test('recommended pedestrian routes are not falsely labelled as mathematically s
   assert.match(source, /preference:'recommended'/);
   assert.match(source, /Обычный пеший маршрут/);
   assert.doesNotMatch(source, /Кратчайш/);
+});
+
+
+test('Valhalla quiet routing uses graph-matched OSM line factors and remains bounded', () => {
+  assert.match(source, /buildValhallaCostFactors\(features,\{maxFeatures:70,maxPoints:80\}\)/);
+  assert.match(source, /alternates:2,linear_cost_factors:factors/);
+  assert.match(source, /AbortSignal\.timeout\(7500\)/);
+  assert.match(source, /routeInsideKrai\(candidate\)/);
+});
+
+test('quiet-route detour allowance is sensitivity-aware and no longer rejects all useful bypasses by a tight straight-line corridor', () => {
+  assert.match(source, /const maxDetour=base\.distance<2000\?/);
+  assert.match(source, /const maxExtra=sensitivity===1\?550:sensitivity===3\?1400:950/);
+  assert.match(source, /const maxDistance=Math\.min\(base\.distance\*maxDetour,base\.distance\+maxExtra\)/);
+  assert.doesNotMatch(source, /const noSpike=/);
 });
