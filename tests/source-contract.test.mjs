@@ -159,7 +159,7 @@ test('failed route-corridor lookup cannot reuse stale automatic noise features f
 test('Overpass fallback uses a bounded total deadline rather than multiplying timeout by host count', () => {
   assert.match(source, /const deadline=Date\.now\(\)\+Math\.max\(1000,Math\.min\(60000,Number\(timeout\)\|\|18000\)\)/);
   assert.match(source, /const remaining=deadline-Date\.now\(\)/);
-  assert.match(source, /AbortSignal\.timeout\(Math\.min\(9000,remaining\)\)/);
+  assert.match(source, /AbortSignal\.timeout\(Math\.min\(2200,remaining\)\)/);
 });
 
 
