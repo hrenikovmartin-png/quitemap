@@ -20,7 +20,7 @@ test('point checks fail closed until the exact geometry is available', () => {
 
 test('every router response and final selected route is checked against the region', () => {
   assert.match(source, /routeInsideKrai\(route\)\?route:null/);
-  assert.match(source, /return routeInsideKrai\(route\)\?route:null/);
+  assert.match(source, /route\.geometry\.coordinates\.length>=2&&routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
   assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
 });
@@ -180,7 +180,7 @@ test('quiet place map rendering draws detailed geometry only when every vertex i
 
 
 test('quiet routing requests native ORS alternatives and preserves the base route fallback', () => {
-  assert.match(source, /alternative_routes:\{target_count:3,weight_factor:1\.4,share_factor:0\.6\}/);
+  assert.match(source, /body\.alternative_routes=\{target_count:3,weight_factor:1\.4,share_factor:0\.6\}/);
   assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
   assert.match(source, /const routes=\(Array\.isArray\(data\.features\)\?data\.features:\[\]\)\.map\(toOrsRoute\)\.filter\(Boolean\)/);
   assert.doesNotMatch(source, /setTimeout\(resolve,250\)/);
