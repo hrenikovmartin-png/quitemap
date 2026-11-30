@@ -256,7 +256,7 @@ async function getFootRoute(coords,{alternatives=false}={}) {
       const response=await fetch('https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson',{
         method:'POST',
         headers:{'Authorization':orsKey,'Content-Type':'application/json','Accept':'application/geo+json, application/json'},
-        body:JSON.stringify(body),signal:AbortSignal.timeout(8000),cache:'no-store'
+        body:JSON.stringify(body),signal:AbortSignal.timeout(7000),cache:'no-store'
       });
       if(!response.ok)throw Error('HeiGIT HTTP '+response.status+' '+(await response.text()).slice(0,250));
       const data=await response.json();
@@ -270,7 +270,7 @@ async function getFootRoute(coords,{alternatives=false}={}) {
       method:'POST',
       headers:{'Content-Type':'application/json','Accept':'application/json','X-Client-Id':'quietwalk.github.io'},
       body:JSON.stringify({locations:coords.map(c=>({lon:+c[0],lat:+c[1]})),costing:'pedestrian',units:'km',language:'ru-RU',format:'osrm',shape_format:'geojson',directions_type:'instructions',...(alternatives?{alternates:2}:{})}),
-      signal:AbortSignal.timeout(8000),cache:'no-store'
+      signal:AbortSignal.timeout(7000),cache:'no-store'
     });
     if(!response.ok)throw Error('HTTP '+response.status+' '+response.statusText);
     const data=await response.json();
@@ -282,7 +282,7 @@ async function getFootRoute(coords,{alternatives=false}={}) {
   try{
     const path=coords.map(c=>c[0]+','+c[1]).join(';');
     const url='https://routing.openstreetmap.de/routed-foot/route/v1/driving/'+path+'?overview=full&geometries=geojson&steps=true';
-    const response=await fetch(url,{signal:AbortSignal.timeout(8000),cache:'no-store'});
+    const response=await fetch(url,{signal:AbortSignal.timeout(7000),cache:'no-store'});
     if(!response.ok)throw Error('HTTP '+response.status+' '+response.statusText);
     const data=await response.json();
     if(data.code!=='Ok'||!Array.isArray(data.routes)||!data.routes.length)throw Error(data.message||data.code||'маршрут не найден');
@@ -405,11 +405,13 @@ async function buildRoute(quiet,guard=null){
  try{
   const a=points[0],b=points[1],start=[a.lng,a.lat],finish=[b.lng,b.lat];
   let chosen,base,detour=0,quietSelected=false,quietFallbackWarning='';
-  base=await getFootRoute([start,finish],{alternatives:quiet});
+  const basePromise=getFootRoute([start,finish],{alternatives:quiet});
+  const contextPromise=quiet?loadRouteContext(a,b):Promise.resolve(null);
+  base=await basePromise;
   if(quiet){
    setStatus('Анализируем тихие улицы, зелёные зоны и потенциальный шум…');
    try{
-    const context=await loadRouteContext(a,b);
+    const context=await contextPromise;
     if(!context.quietFeatures.length&&!context.noiseSources.length)toast('В коридоре маршрута не найдены подходящие объекты OSM; используем доступные отметки и эвристику.');
    }catch(error){
     routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne([[a.lng,a.lat],[b.lng,b.lat]],feature)<500);
@@ -423,19 +425,7 @@ async function buildRoute(quiet,guard=null){
    const directM=haversine(start,finish);
    // Сначала используем альтернативы, которые маршрутизатор умеет возвращать штатно.
    // Искусственные промежуточные точки — только резерв, если провайдер не дал ни одной альтернативы.
-   if(candidates.length===1){
-    const dx=b.lng-a.lng,dy=b.lat-a.lat;
-    const cosL=Math.cos((a.lat+b.lat)/2*Math.PI/180),mx=dx*cosL*111320,my=dy*111320,L2=Math.hypot(mx,my)||1;
-    const offsets=[0.10,0.20].map(k=>Math.max(60,Math.min(600,directM*k)));
-    for(const off of offsets){
-     for(const sign of [-1,1]){
-      if(guard&&!guard())return;
-      const mid=L.latLng((a.lat+b.lat)/2+sign*(mx/L2)*off/111320,(a.lng+b.lng)/2-sign*(my/L2)*off/(111320*cosL));
-      if(!inKrasnodarKrai(mid.lat,mid.lng))continue;
-      try{await new Promise(resolve=>setTimeout(resolve,250));if(guard&&!guard())return;const r=await getFootRoute([start,[mid.lng,mid.lat],finish]);if(routeInsideKrai(r)&&!candidates.some(x=>Math.abs(x.distance-r.distance)<15&&x.geometry.coordinates.length===r.geometry.coordinates.length))candidates.push(r)}catch(e){console.warn('Quiet candidate rejected:',e.message)}
-     }
-    }
-   }
+   // Do not synthesize detours with extra waypoint requests: they multiply latency and may create arbitrary, unsupported routes.
    const high=Number($('sensitivity').value)===3;const maxDetour=directM<1500?(high?1.3:1.18):(high?1.65:1.45);const maxExtra=high?600:400;
    const noSpike=r=>r.geometry.coordinates.every(p=>haversine(p,start)+haversine(p,finish)<=directM*1.5+120);
    const acceptable=candidates.filter(r=>r.distance<=base.distance*maxDetour&&r.distance-base.distance<=maxExtra&&r.distance>=base.distance*1.015&&noSpike(r));
