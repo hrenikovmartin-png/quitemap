@@ -18,7 +18,7 @@ const QUIET_FACTORS = {
  * mapped pedestrian/calm ways cost less. Green polygons and point-only
  * features are intentionally excluded because they cannot be edge-matched.
  */
-export function buildValhallaCostFactors(features, { maxFeatures = 70, maxPoints = 80 } = {}) {
+export function buildValhallaCostFactors(features, { maxFeatures = 70, maxPoints = 120 } = {}) {
   if (!Array.isArray(features) || !Number.isInteger(maxFeatures) || maxFeatures < 1 ||
       !Number.isInteger(maxPoints) || maxPoints < 2) return [];
 
@@ -38,20 +38,30 @@ export function buildValhallaCostFactors(features, { maxFeatures = 70, maxPoints
       Number(point[1]) >= -90 && Number(point[1]) <= 90
     ).map(point => [Number(point[0]), Number(point[1])]);
     if (clean.length < 2) continue;
-    const coordinates = clean.length <= maxPoints ? clean : Array.from(
-      { length: maxPoints },
-      (_, index) => clean[Math.round(index * (clean.length - 1) / (maxPoints - 1))]
-    );
+    // Do not decimate long road geometry uniformly: that would cut corners
+    // and could stop matching the actual edges in Valhalla's graph.
+    if (clean.length > maxPoints) continue;
+    const coordinates = clean;
     candidates.push({
       type: 'Feature',
       geometry: { type: 'LineString', coordinates },
       properties: { factor },
-      priority: feature.kind === 'noise' ? 0 : 1
+      kind: feature.kind
     });
   }
 
-  candidates.sort((a, b) => a.priority - b.priority);
-  return candidates.slice(0, maxFeatures).map(({ type, geometry, properties }) => ({
+  const noise = candidates.filter(item => item.kind === 'noise');
+  const quiet = candidates.filter(item => item.kind === 'quiet-feature');
+  const noiseLimit = Math.floor(maxFeatures / 2);
+  const quietLimit = maxFeatures - noiseLimit;
+  const selected = [...noise.slice(0, noiseLimit), ...quiet.slice(0, quietLimit)];
+  if (selected.length < maxFeatures) {
+    selected.push(...noise.slice(noiseLimit, noiseLimit + maxFeatures - selected.length));
+  }
+  if (selected.length < maxFeatures) {
+    selected.push(...quiet.slice(quietLimit, quietLimit + maxFeatures - selected.length));
+  }
+  return selected.slice(0, maxFeatures).map(({ type, geometry, properties }) => ({
     type, geometry, properties
   }));
 }
