@@ -32,6 +32,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   page.on('pageerror', error => errors.push('pageerror: ' + error.message));
   let nativeAlternativesRequested = false;
+  let plainOrsRequestCount = 0;
   let forceOrsFailure = false;
   let forceValhallaFailure = false;
   await page.addInitScript(async () => {
@@ -74,6 +75,7 @@ try {
     }
     const body = JSON.parse(route.request().postData() || '{}');
     if (body.alternative_routes) nativeAlternativesRequested = true;
+    else plainOrsRequestCount++;
     const coords = body.coordinates || [];
     const start = coords[0], end = coords[coords.length - 1];
     const base = { type: 'Feature', geometry: { type: 'LineString', coordinates: [start, end] }, properties: { summary: { distance: 1500, duration: 1000 }, segments: [] } };
@@ -210,6 +212,13 @@ try {
     throw new Error('Quiet route integration check failed: ' + JSON.stringify(routedResult) + ' · ' + errors.join(' | '));
   }
   console.log('PASS: quiet route is built from mocked ORS alternatives and mapped noise evidence.');
+
+  // Regression: a normal walking route must also call ORS. Previously the
+  // request-attempt array was empty when alternatives and avoid-polygons were off.
+  await page.click('#fastBtn');
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 15000 });
+  if (plainOrsRequestCount < 1) throw new Error('Regular walking route skipped ORS and did not send a plain request.');
+  console.log('PASS: regular walking route sends a plain ORS request.');
 
   forceOrsFailure = true;
   await page.route('https://valhalla1.openstreetmap.de/route', async route => {
