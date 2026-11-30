@@ -138,7 +138,7 @@ export function computeQuietnessScore(coords, reports, distanceToReport, sensiti
 
 
 const QUIET_FEATURE_PROFILES = {
-  'green-space': { radius: 260, weight: 1.4, group: 'green' },
+  'green-space': { radius: 180, weight: 0.35, group: 'green' },
   'pedestrian-way': { radius: 75, weight: 1.8, group: 'pedestrian' },
   'hiking-route': { radius: 100, weight: 1.6, group: 'pedestrian' },
   'calm-street': { radius: 70, weight: 1.3, group: 'calm-street' },
