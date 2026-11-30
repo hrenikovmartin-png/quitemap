@@ -1,7 +1,7 @@
 const NOISE_FACTORS = {
   motorway: 4.0, motorway_link: 3.5, trunk: 3.6, trunk_link: 3.1,
   primary: 3.0, primary_link: 2.6, secondary: 2.3, secondary_link: 2.0,
-  tertiary: 1.7, tertiary_link: 1.5, unclassified: 1.25, residential: 1.2
+  tertiary: 1.7, tertiary_link: 1.5, unclassified: 0.92, residential: 0.88
 };
 
 const QUIET_FACTORS = {
