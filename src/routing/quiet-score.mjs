@@ -1,7 +1,7 @@
 const ROAD_RADIUS = {
   motorway: 520, motorway_link: 420, trunk: 460, trunk_link: 380,
   primary: 360, primary_link: 300, secondary: 260, secondary_link: 220,
-  tertiary: 190, tertiary_link: 160
+  tertiary: 190, tertiary_link: 160, unclassified: 130, residential: 120
 };
 
 const SENSITIVITY = { 1: 0.8, 2: 1, 3: 1.25 };
