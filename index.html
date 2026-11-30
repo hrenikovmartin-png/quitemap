@@ -465,6 +465,7 @@ async function buildRoute(quiet,guard=null){
   // Fetch OSM context in parallel with the base route so the user does not wait
   // for two independent network operations one after another.
   const contextPromise=quiet?loadRouteContext(a,b).then(async context=>{
+   if(!isCurrent())return {...context,guidedCandidates:[]};
    const guidedCandidates=await getValhallaQuietCandidates([start,finish],context.features||[]);
    return {...context,guidedCandidates};
   }).catch(error=>({__error:error})):null;
