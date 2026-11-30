@@ -33,6 +33,8 @@ try {
   page.on('pageerror', error => errors.push('pageerror: ' + error.message));
   let nativeAlternativesRequested = false;
   let plainOrsRequestCount = 0;
+  let delayNextOrsRequest = false;
+  let delayedOrsRequestStarted = false;
   let forceOrsFailure = false;
   let forceValhallaFailure = false;
   await page.addInitScript(async () => {
@@ -80,6 +82,11 @@ try {
       return;
     }
     const body = JSON.parse(route.request().postData() || '{}');
+    if (delayNextOrsRequest) {
+      delayNextOrsRequest = false;
+      delayedOrsRequestStarted = true;
+      await new Promise(resolve => setTimeout(resolve, 900));
+    }
     if (body.alternative_routes) nativeAlternativesRequested = true;
     else plainOrsRequestCount++;
     const coords = body.coordinates || [];
@@ -225,6 +232,29 @@ try {
   await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 15000 });
   if (plainOrsRequestCount < 1) throw new Error('Regular walking route skipped ORS and did not send a plain request.');
   console.log('PASS: regular walking route sends a plain ORS request.');
+  
+  // Regression: a late provider response must not redraw a route after reset.
+  delayNextOrsRequest = true;
+  delayedOrsRequestStarted = false;
+  await page.click('#fastBtn');
+  const delayedRequestDeadline = Date.now() + 5000;
+  while (!delayedOrsRequestStarted && Date.now() < delayedRequestDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  if (!delayedOrsRequestStarted) throw new Error('The delayed ORS request did not start.');
+  await page.click('#resetBtn');
+  await page.waitForTimeout(1100);
+  const afterLateResponse = await page.evaluate(() => ({
+    routeCardDisplay: document.getElementById('routeCard')?.style.display || '',
+    status: document.getElementById('mapStatus')?.textContent || '',
+    fastDisabled: !!document.getElementById('fastBtn')?.disabled,
+    quietDisabled: !!document.getElementById('quietBtn')?.disabled
+  }));
+  if (afterLateResponse.routeCardDisplay !== 'none' || !afterLateResponse.status.includes('Карта готова к прогулке') || afterLateResponse.fastDisabled || afterLateResponse.quietDisabled) {
+    throw new Error('A stale route response changed the UI after reset: ' + JSON.stringify(afterLateResponse));
+  }
+  console.log('PASS: late ORS response cannot restore a route after reset.');
+
 
   forceOrsFailure = true;
   await page.route('https://valhalla1.openstreetmap.de/route', async route => {
