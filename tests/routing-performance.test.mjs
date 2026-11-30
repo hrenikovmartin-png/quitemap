@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-const routing = source.slice(source.indexOf('async function getFootRoute'), source.indexOf('\\nfunction minDistanceToReports'));
+const routing = source.slice(source.indexOf('async function getFootRoute'), source.indexOf('\nfunction minDistanceToReports'));
 
 test('routing provider waits are bounded to one attempt per provider', () => {
-  assert.match(source, /AbortSignal\.timeout\(7000\)/);
-  assert.doesNotMatch(source, /AbortSignal\.timeout\((?:10000|12000|14000)\)/);
-  assert.match(source, /errors\.join\(' · '\)/);
-  assert.match(source, /Independent third-party fallback: Valhalla pedestrian routing/);
-  assert.match(source, /routing\.openstreetmap\.de\/routed-foot\/route\/v1\/driving/);
+  assert.match(routing, /AbortSignal\.timeout\(7000\)/);
+  assert.doesNotMatch(routing, /AbortSignal\.timeout\((?:10000|12000|14000)\)/);
+  assert.match(routing, /errors\.join\(' · '\)/);
+  assert.match(routing, /https:\/\/valhalla1\.openstreetmap\.de\/route/);
+  assert.match(routing, /routing\.openstreetmap\.de\/routed-foot\/route\/v1\/driving/);
+  assert.doesNotMatch(source, /setTimeout\(resolve,250\)/);
 });
 
 test('quiet routing preserves the shortest route and explains when no reliable quiet detour exists', () => {
@@ -23,7 +24,7 @@ test('quiet routing preserves the shortest route and explains when no reliable q
 });
 
 test('all routing providers retain strict in-region route validation', () => {
-  assert.match(source, /routeInsideKrai\(route\)\?route:null/);
-  assert.match(source, /routeInsideKrai\(route\)\?route:null/);
+  assert.match(routing, /routeInsideKrai\(route\)\?route:null/);
+  assert.match(routing, /route\.geometry\.coordinates\.length>=2&&routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /routeInsideKrai\(chosen\)/);
 });
