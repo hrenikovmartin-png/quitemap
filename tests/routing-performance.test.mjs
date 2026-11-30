@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 
 test('routing provider waits are bounded to one attempt per provider', () => {
-  assert.match(source, /AbortSignal\.timeout\(8000\)/);
+  assert.match(source, /AbortSignal\.timeout\(7000\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\((?:10000|12000|14000)\)/);
   assert.match(source, /errors\.join\(' · '\)/);
   assert.match(source, /Independent third-party fallback: Valhalla pedestrian routing/);
