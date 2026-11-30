@@ -68,3 +68,15 @@ test('display geometry is not used for graph matching when raw routing geometry 
   }]);
   assert.deepEqual(factors, []);
 });
+
+
+test('local residential streets are weakly preferred while major roads remain strongly penalized', () => {
+  const factors = buildValhallaCostFactors([
+    { kind: 'noise', tags: { highway: 'primary' }, geometry: [[38.9, 45], [38.91, 45.01]] },
+    { kind: 'noise', tags: { highway: 'residential' }, geometry: [[38.9, 45.001], [38.91, 45.011]] },
+    { kind: 'noise', tags: { highway: 'unclassified' }, geometry: [[38.9, 45.002], [38.91, 45.012]] }
+  ]);
+  assert.equal(factors[0].properties.factor, 3);
+  assert.ok(factors.some(item => item.properties.factor === 0.88));
+  assert.ok(factors.some(item => item.properties.factor === 0.92));
+});
