@@ -105,6 +105,10 @@ try {
     await route.fulfill({ status: 200, contentType: 'application/geo+json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ type: 'FeatureCollection', features: coords.length === 2 ? (returnSingleOrsRoute ? [base] : [base, alternative]) : [waypoint] }) });
   });
   await page.route('https://valhalla1.openstreetmap.de/route', async route => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, accept' } });
+      return;
+    }
     if (forceValhallaFailure) {
       await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: 'mock Valhalla unavailable' }) });
       return;
