@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const routing = source.slice(source.indexOf('async function getFootRoute'), source.indexOf('\\nfunction minDistanceToReports'));
 
 test('routing provider waits are bounded to one attempt per provider', () => {
   assert.match(source, /AbortSignal\.timeout\(7000\)/);
@@ -16,6 +17,7 @@ test('quiet routing preserves the shortest route and explains when no reliable q
   assert.match(source, /if\(chosen===base\)/);
   assert.match(source, /Тихая альтернатива не показала достаточно надёжного преимущества/);
   assert.match(source, /Подходящий тихий обход не найден без существенного изменения пути/);
+  assert.match(source, /более спокойный вариант может заметно отличаться от него и потребовать дополнительного времени/);
   assert.match(source, /более спокойный вариант может заметно отличаться от него и быть длиннее/);
   assert.match(source, /quietFallbackWarning\|\|'Доступные данные не подтвердили преимущество тихого варианта/);
 });
