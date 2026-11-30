@@ -136,9 +136,9 @@ test('route-context cache is bounded and quiet-feature geometries outside the re
   assert.match(source, /version:3,key:cacheKey/);
   assert.match(source, /cached\.version===3/);
   assert.match(source, /cached\.version!==3/);
-  assert.match(source, /cached\.features\.length>0/);
-  assert.match(source, /if\(ranked\.length&&\(!cached/);
-  assert.match(source, /expiresAt:Date\.now\(\)\+2\*60\*60\*1000/);
+  assert.match(source, /Array\.isArray\(cached\.features\)/);
+  assert.match(source, /if\(!cached\|\|cached\.version!==3/);
+  assert.match(source, /expiresAt:Date\.now\(\)\+\(ranked\.length\?2\*60\*60\*1000:3\*60\*1000\)/);
   assert.match(source, /features:ranked/);
   assert.match(source, /feature\.geometry\.every\(point=>inKrasnodarKrai\(point\[1\],point\[0\]\)\)/);
   assert.match(source, /const nearby=\(context\.features\|\|\[\]\)\.map\(feature=>\(\{feature,distance:minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)\}\)\)/);
