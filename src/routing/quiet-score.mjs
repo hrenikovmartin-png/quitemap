@@ -123,14 +123,16 @@ export function computeQuietnessScore(coords, reports, distanceToReport, sensiti
   if (!samples.length) return null;
   let totalExposure = 0;
   for (const sample of samples) {
-    let exposure = 0;
+    const strongestByGroup = new Map();
     for (const report of reports) {
       const distance = distanceToReport([sample], report);
       if (!Number.isFinite(distance) || distance < 0) continue;
       const profile = sourceProfile(report, sensitivity);
-      exposure += profile.weight * Math.max(0, 1 - distance / profile.radius);
+      const exposure = profile.weight * Math.max(0, 1 - distance / profile.radius);
+      const group = noiseGroup(report);
+      strongestByGroup.set(group, Math.max(strongestByGroup.get(group) || 0, exposure));
     }
-    totalExposure += exposure;
+    for (const exposure of strongestByGroup.values()) totalExposure += exposure;
   }
   const averageExposure = totalExposure / samples.length;
   return Math.max(0, Math.min(100, Math.round(100 * Math.exp(-1.2 * averageExposure))));
