@@ -751,7 +751,7 @@ async function loadRouteContext(start,end){
  const noiseRanked=nearby.filter(item=>item.feature.kind==='noise')
   .sort((a,b)=>a.distance-b.distance).slice(0,240).map(item=>item.feature);
  const ranked=[...quietRanked,...noiseRanked];
- if(ranked.length&&(!cached||cached.version!==2||cached.key!==cacheKey||cached.expiresAt<=Date.now()||!Array.isArray(cached.features)||!cached.features.length)){
+ if(ranked.length&&(!cached||cached.version!==3||cached.key!==cacheKey||cached.expiresAt<=Date.now()||!Array.isArray(cached.features)||!cached.features.length)){
   store.set('osmRouteContextCache',{version:3,key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:ranked});
  }
  // Keep this loader side-effect free: stale responses cannot mutate active route state.
