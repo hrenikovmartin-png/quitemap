@@ -406,12 +406,14 @@ async function buildRoute(quiet,guard=null){
   const a=points[0],b=points[1],start=[a.lng,a.lat],finish=[b.lng,b.lat];
   let chosen,base,detour=0,quietSelected=false,quietFallbackWarning='';
   const basePromise=getFootRoute([start,finish],{alternatives:quiet});
-  const contextPromise=quiet?loadRouteContext(a,b):Promise.resolve(null);
+  const contextPromise=quiet?loadRouteContext(a,b).then(context=>({context}),error=>({error})):Promise.resolve({context:null});
   base=await basePromise;
   if(quiet){
    setStatus('Анализируем тихие улицы, зелёные зоны и потенциальный шум…');
    try{
-    const context=await contextPromise;
+    const contextResult=await contextPromise;
+    if(contextResult.error)throw contextResult.error;
+    const context=contextResult.context;
     if(!context.quietFeatures.length&&!context.noiseSources.length)toast('В коридоре маршрута не найдены подходящие объекты OSM; используем доступные отметки и эвристику.');
    }catch(error){
     routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne([[a.lng,a.lat],[b.lng,b.lat]],feature)<500);
