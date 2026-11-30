@@ -445,10 +445,17 @@ async function buildRoute(quiet,guard=null){
     const context=await contextPromise;
     if(!isCurrent())return;
     if(context?.__error)throw context.__error;
-    routeQuietFeatures=context.quietFeatures;
-    autoReports=context.noiseSources;
+    const relevant=(context.features||[]).map(feature=>({feature,distance:minDistanceToReportsForOne(base.geometry.coordinates,feature)}))
+     .filter(item=>Number.isFinite(item.distance)&&item.distance<1250)
+     .sort((a,b)=>a.distance-b.distance).slice(0,220).map(item=>item.feature);
+    const split=splitOSMFeatures(relevant);
+    routeQuietFeatures=split.quietFeatures.slice(0,90);
+    autoReports=split.noiseFeatures.slice(0,130).map(feature=>({
+     ...feature,id:feature.osmId,reason:feature.label,
+     highway:feature.tags?.highway||null,railway:feature.tags?.railway||null,automatic:true
+    }));
     drawReports();
-    if(!context.quietFeatures.length&&!context.noiseSources.length)toast('В коридоре маршрута не найдены подходящие объекты OSM; используем доступные отметки и эвристику.');
+    if(!routeQuietFeatures.length&&!autoReports.length)toast('Вблизи фактической линии маршрута не найдены подходящие объекты OSM; сравнение ограничено доступными отметками.');
    }catch(error){
     routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne(base.geometry.coordinates,feature)<500);
     autoReports=[];
@@ -460,21 +467,10 @@ async function buildRoute(quiet,guard=null){
   else{
    const candidates=[base,...(Array.isArray(base.alternatives)?base.alternatives:[])];
    const directM=haversine(start,finish);
-   // Сначала используем альтернативы, которые маршрутизатор умеет возвращать штатно.
-   // Искусственные промежуточные точки — только резерв, если провайдер не дал ни одной альтернативы.
-   if(candidates.length===1){
-    const dx=b.lng-a.lng,dy=b.lat-a.lat;
-    const cosL=Math.cos((a.lat+b.lat)/2*Math.PI/180),mx=dx*cosL*111320,my=dy*111320,L2=Math.hypot(mx,my)||1;
-    const offsets=[0.10,0.20].map(k=>Math.max(60,Math.min(600,directM*k)));
-    for(const off of offsets){
-     for(const sign of [-1,1]){
-      if(!isCurrent())return;
-      const mid=L.latLng((a.lat+b.lat)/2+sign*(mx/L2)*off/111320,(a.lng+b.lng)/2-sign*(my/L2)*off/(111320*cosL));
-      if(!inKrasnodarKrai(mid.lat,mid.lng))continue;
-      try{await new Promise(resolve=>setTimeout(resolve,250));if(!isCurrent())return;const r=await getFootRoute([start,[mid.lng,mid.lat],finish]);if(routeInsideKrai(r)&&!candidates.some(x=>Math.abs(x.distance-r.distance)<15&&x.geometry.coordinates.length===r.geometry.coordinates.length))candidates.push(r)}catch(e){console.warn('Quiet candidate rejected:',e.message)}
-     }
-    }
-   }
+   // Не строим серию маршрутов через искусственные точки: это долго и не
+   // гарантирует более тихую улицу. Если провайдер не дал альтернатив, честно
+   // оставляем кратчайший маршрут вместо случайного объезда.
+   if(candidates.length===1)toast('Маршрутизатор не вернул альтернативные варианты. Оставлен кратчайший пеший маршрут.');
    const high=Number($('sensitivity').value)===3;const maxDetour=directM<1500?(high?1.3:1.18):(high?1.65:1.45);const maxExtra=high?600:400;
    const noSpike=r=>r.geometry.coordinates.every(p=>haversine(p,start)+haversine(p,finish)<=directM*1.5+120);
    const acceptable=candidates.filter(r=>r.distance<=base.distance*maxDetour&&r.distance-base.distance<=maxExtra&&r.distance>=base.distance*1.015&&noSpike(r));
@@ -702,21 +698,21 @@ async function loadRouteContext(start,end){
   const data=await requestOverpass(buildOverpassRouteQuery(bounds),8000);
   normalized=normalizeOSMFeatures(data.elements,inKrasnodarKrai).map(feature=>{
    const geometry=Array.isArray(feature.geometry)&&feature.geometry.every(point=>inKrasnodarKrai(point[1],point[0]))
-    ?simplifyNoiseGeometry(feature.geometry):null;
+    ?simplifyNoiseGeometry(feature.geometry,100,12):null;
    return {...feature,geometry};
   });
-  store.set('osmRouteContextCache',{key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:normalized.slice(0,240)});
  }
- const split=splitOSMFeatures(normalized);
- const quietFeaturesForRoute=split.quietFeatures.slice(0,100);
- const noiseSourcesForRoute=split.noiseFeatures.slice(0,140).map(feature=>({
-  ...feature,id:feature.osmId,reason:feature.label,
-  highway:feature.tags?.highway||null,railway:feature.tags?.railway||null,
-  automatic:true
- }));
- // Keep this loader side-effect free: a slow response from an older route must not
- // overwrite the noise context currently used by a newer route.
- return {quietFeatures:quietFeaturesForRoute,noiseSources:noiseSourcesForRoute};
+ // Keep a compact cache of evidence near the direct corridor. Final selection
+ // is refined against the actual routed geometry in buildRoute().
+ const directLine=[[start.lng,start.lat],[end.lng,end.lat]];
+ const ranked=normalized.map(feature=>({feature,distance:minDistanceToReportsForOne(directLine,feature)}))
+  .filter(item=>Number.isFinite(item.distance)&&item.distance<3200)
+  .sort((a,b)=>a.distance-b.distance).slice(0,300).map(item=>item.feature);
+ if(!cached||cached.key!==cacheKey||cached.expiresAt<=Date.now()||!Array.isArray(cached.features)){
+  store.set('osmRouteContextCache',{key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:ranked});
+ }
+ // Keep this loader side-effect free: stale responses cannot mutate active route state.
+ return {features:ranked};
 }
 async function loadPlaces(){
  if(!kraiGeometry)return;
