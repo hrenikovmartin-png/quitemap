@@ -6,8 +6,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0d0814",
-  "theme_color": "#0d0814",
+  "background_color": "#fff8fb",
+  "theme_color": "#c94d8c",
   "icons": [
     {
       "src": "./quietwalk.svg",
