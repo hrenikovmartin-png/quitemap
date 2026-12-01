@@ -283,6 +283,30 @@ async function getFootRoute(coords,{alternatives=false}={}) {
     const timer=setTimeout(()=>controllers[index].abort(new DOMException('Истекло время ожидания маршрутизатора','TimeoutError')),8500);
     return provider(controllers[index].signal).then(route=>({route,index})).finally(()=>clearTimeout(timer));
   });
+  if(alternatives){
+    // Quiet-route comparison needs independent graph alternatives from every provider.
+    // Racing and cancelling the slower providers leaves only one network's route,
+    // which often contains no alternatives at all.
+    const settled=await Promise.allSettled(tasks);
+    const successful=settled.filter(item=>item.status==='fulfilled').map(item=>item.value);
+    if(!successful.length){
+      const labels=orsKey?['HeiGIT','Valhalla','FOSSGIS']:['Valhalla','FOSSGIS'];
+      const failures=settled.map((item,index)=>item.status==='rejected'?labels[index]+': '+(item.reason?.message||'ошибка сети'):null).filter(Boolean);
+      throw Error('Не удалось получить варианты пешего маршрута. '+failures.join(' · '));
+    }
+    const ranked=successful.map(item=>item.route).sort((a,b)=>a.distance-b.distance);
+    const primary=ranked[0];
+    const alternativesFromProviders=ranked.slice(1).flatMap(route=>[route,...(Array.isArray(route.alternatives)?route.alternatives:[])]);
+    const nativeAlternatives=Array.isArray(primary.alternatives)?primary.alternatives:[];
+    const seen=new Set();
+    primary.alternatives=[...nativeAlternatives,...alternativesFromProviders].filter(route=>{
+      const coords=route.geometry?.coordinates||[];
+      const key=[coords.length,coords[0]?.[0]?.toFixed?.(5),coords[0]?.[1]?.toFixed?.(5),coords[Math.floor(coords.length/2)]?.[0]?.toFixed?.(5),coords[Math.floor(coords.length/2)]?.[1]?.toFixed?.(5),coords.at(-1)?.[0]?.toFixed?.(5),coords.at(-1)?.[1]?.toFixed?.(5)].join(':');
+      if(seen.has(key))return false;
+      seen.add(key);return true;
+    }).filter(route=>route!==primary);
+    return primary;
+  }
   try{
     const winner=await Promise.any(tasks);
     controllers.forEach((controller,index)=>{if(index!==winner.index)controller.abort()});
