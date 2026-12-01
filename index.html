@@ -77,12 +77,179 @@ html{scroll-behavior:smooth}body{-webkit-font-smoothing:antialiased;line-height:
 .btn.primary:hover::after{transform:translateX(120%)}
 @media(prefers-reduced-motion:reduce){.side,.qw-route,.routecard,.item{animation:none!important}.qw-route{stroke-dashoffset:0}}
 
-.qw-dark-tiles{filter:invert(1) hue-rotate(195deg) brightness(.90) contrast(1.14) saturate(.88)}
-.qw-light-tiles{filter:none}
+.qw-dark-tiles{filter:invert(1) hue-rotate(195deg) brightness(.90) contrast(1.14) saturate(.88)}.qw-light-tiles{filter:none}
 #map.qw-report-mode,#map.qw-report-mode .leaflet-container,#map.qw-report-mode .leaflet-interactive{cursor:crosshair!important}
 #map.qw-report-mode{outline:3px solid #d84f49;outline-offset:-3px}
 
 .leaflet-container{background:#f2f0e9}.dark .leaflet-container{background:#111c22}
+
+/* QuietWalk MAX — visual refinement, UI-only layer */
+:root{
+ --bg:#fff8fb;--panel:#fffdfd;--ink:#302033;--muted:#79677c;
+ --line:#f0dce8;--green:#c12e70;--green2:#f9e6f0;
+ --accent:#e58ab5;--shadow:0 16px 44px rgba(67,24,55,.10);
+}
+body{background:var(--bg);color:var(--ink);letter-spacing:-.012em}
+#app{grid-template-columns:minmax(340px,390px) minmax(0,1fr);background:var(--bg)}
+.side{
+ background:linear-gradient(180deg,#fffafd 0%,#fff7fb 54%,#fffafd 100%);
+ border-right:1px solid rgba(207,151,181,.24);
+ box-shadow:10px 0 34px rgba(77,34,65,.045);
+ scrollbar-width:thin;
+}
+.brand{
+ padding:20px 22px 17px;background:rgba(255,253,254,.88);
+ border-bottom:1px solid rgba(207,151,181,.18);
+ backdrop-filter:blur(18px);
+}
+.logo{
+ width:44px;height:44px;border-radius:15px;
+ background:linear-gradient(145deg,#ee8db8 0%,#bd3678 58%,#85336e 100%);
+ box-shadow:0 9px 22px rgba(180,49,116,.22);
+}
+.brand h1{font-size:21px;letter-spacing:-1.1px}
+.brand small{font-size:11px;letter-spacing:.01em}
+.intro{
+ position:relative;overflow:hidden;margin:17px 18px 19px;padding:18px 17px;
+ border:1px solid rgba(222,157,190,.34);
+ border-radius:20px;
+ background:linear-gradient(125deg,#fde8f1 0%,#fff1f6 54%,#f0eaff 100%);
+ box-shadow:0 9px 26px rgba(146,65,112,.07);
+}
+.intro:after{
+ content:"";position:absolute;width:118px;height:118px;right:-30px;top:-42px;
+ border:1px solid rgba(190,83,142,.15);border-radius:50%;
+ box-shadow:0 0 0 14px rgba(255,255,255,.16),0 0 0 30px rgba(255,255,255,.12);
+ pointer-events:none;
+}
+.intro strong{position:relative;z-index:1;font-size:15px;letter-spacing:-.35px}
+.intro p{position:relative;z-index:1;max-width:290px;font-size:11.5px;line-height:1.65;color:#74566a}
+.section{padding:0 18px 20px}
+.eyebrow{font-size:11px;font-weight:800;letter-spacing:.01em;margin:0 0 10px;color:#60465a}
+.search{gap:8px}
+.search input,.field{
+ min-height:46px;border-radius:14px;background:#fff;
+ border-color:#ead6e2;padding:12px 14px;font-size:12px;
+ box-shadow:0 2px 7px rgba(71,32,58,.025);
+}
+.search input:focus,.field:focus{border-color:#d67ba7;box-shadow:0 0 0 4px rgba(194,46,112,.09)}
+.btn{
+ min-height:44px;border-radius:13px;font-size:12px;font-weight:800;
+ letter-spacing:-.015em;box-shadow:none;
+}
+.btn.primary{
+ background:linear-gradient(135deg,#d95b95,#b72b70);
+ box-shadow:0 7px 17px rgba(183,43,112,.18);
+}
+.btn.primary:hover{filter:brightness(1.035);transform:translateY(-1px);box-shadow:0 10px 22px rgba(183,43,112,.22)}
+.btn.soft{background:#f8e6ef;color:#a52e69;border:1px solid #f1d6e4}
+.btn.plain{background:rgba(255,255,255,.78);border:1px solid #eadbe5;color:#60465a}
+.btn.warn{background:#fff0ee;border:1px solid #f7d8d5;color:#b74a50}
+.actions{gap:8px}
+.point{
+ background:rgba(255,255,255,.84);border:1px solid #eedee7;
+ border-radius:14px;padding:12px;
+}
+.point b{font-size:10px;letter-spacing:.03em;text-transform:uppercase;color:#9b7c91}
+.point span{font-size:12px;font-weight:700;margin-top:3px}
+.routecard{
+ padding:16px;border:1px solid #edcddd;
+ background:linear-gradient(145deg,#fff5f9,#fffafd);
+ border-radius:18px;box-shadow:0 12px 28px rgba(139,53,99,.08);
+}
+.routecard h3{font-size:15px;letter-spacing:-.4px}
+.routecard p{font-size:11.5px;line-height:1.6;color:#765c70}
+.stats{gap:8px}
+.stat{border:1px solid #f0dce7;background:#fff;border-radius:13px;padding:10px}
+.stat b{font-size:17px;letter-spacing:-.6px}
+.stat small{font-size:9px;letter-spacing:.02em}
+.tabs{gap:6px;padding-top:2px}
+.tab{border-radius:11px;min-height:38px;font-size:10px;background:rgba(255,255,255,.55);border-color:#ead9e4}
+.tab.active{background:#bd3678;border-color:#bd3678;box-shadow:0 5px 13px rgba(189,54,120,.16)}
+.item{padding:11px 9px;border-radius:13px;border:1px solid transparent;transition:background .18s,border-color .18s}
+.item:hover{background:rgba(255,255,255,.75);border-color:#f0dce8}
+.item .emoji{background:#f8eaf1;border:1px solid #f0dce8}
+.item b{font-size:11.5px}
+.item small{font-size:10px}
+.foot{border-top:1px solid rgba(207,151,181,.2);background:rgba(255,255,255,.36);font-size:9.5px}
+.mapwrap{background:#e8e4e6}
+#map{background:#eee9ed}
+.maptop{top:18px;left:18px;right:18px}
+.mapbadge,.maptools button{
+ border:1px solid rgba(226,211,222,.88);border-radius:14px;
+ box-shadow:0 8px 26px rgba(35,22,34,.10);
+ backdrop-filter:blur(16px);font-size:11px;
+}
+.mapbadge{padding:11px 14px;background:rgba(255,253,254,.92);color:#4b3548}
+.maptools button{background:rgba(255,253,254,.94);color:#4b3548;padding:11px 14px}
+.legend{
+ left:18px;bottom:18px;padding:11px 14px;border-radius:14px;
+ border:1px solid rgba(226,211,222,.9);background:rgba(255,253,254,.92);
+ box-shadow:0 8px 26px rgba(35,22,34,.10);backdrop-filter:blur(16px);
+ color:#70596d;
+}
+.toast{border-radius:14px;box-shadow:0 12px 32px rgba(35,22,34,.2)}
+.suggestions{border-radius:14px;border-color:#ead9e4}
+.suggestions button{padding:12px 13px}
+.navstatus{border-radius:13px}
+.dark{
+ --bg:#100b18;--panel:#171120;--ink:#f3eafa;--muted:#b3a2c2;
+ --line:#30243e;--green:#bd9aff;--green2:#2b2040;
+ --accent:#a78bfa;--shadow:0 16px 44px rgba(0,0,0,.32);
+}
+.dark .side{
+ background:linear-gradient(180deg,#171120 0%,#171020 55%,#130d1d 100%);
+ border-right-color:#30243e;box-shadow:10px 0 34px rgba(0,0,0,.16);
+}
+.dark .brand{background:rgba(23,17,32,.88);border-bottom-color:#30243e}
+.dark .intro{
+ background:linear-gradient(125deg,#2c1e43 0%,#241a37 58%,#211b3c 100%);
+ border-color:#453153;box-shadow:0 10px 28px rgba(0,0,0,.18);
+}
+.dark .intro p{color:#c7b5d5}
+.dark .eyebrow{color:#e8d8f1}
+.dark .search input,.dark .field{background:#1d1628;border-color:#3b2d4d;color:#f3eafa}
+.dark .point,.dark .stat{background:#1d1628;border-color:#3b2d4d}
+.dark .point b{color:#bda9cc}
+.dark .btn.soft{background:#302343;border-color:#49345e;color:#d9c5ff}
+.dark .btn.plain{background:#1d1628;border-color:#3b2d4d;color:#e8dff0}
+.dark .btn.warn{background:#351d30;border-color:#583047;color:#ffb5ce}
+.dark .btn.primary{background:linear-gradient(135deg,#9c78e8,#7450c8);box-shadow:0 7px 18px rgba(116,80,200,.24)}
+.dark .routecard{background:linear-gradient(145deg,#241a34,#1d162b);border-color:#49345e}
+.dark .routecard p{color:#c5b4d2}
+.dark .tab{background:#1d1628;border-color:#3b2d4d;color:#b9a8c8}
+.dark .tab.active{background:#7652c6;border-color:#7652c6;color:white}
+.dark .item:hover{background:rgba(55,40,73,.55);border-color:#403050}
+.dark .item .emoji{background:#2b2040;border-color:#49345e}
+.dark .foot{background:rgba(20,14,29,.5);border-top-color:#30243e}
+.dark .mapwrap{background:#11101a}
+.dark #map{background:#11101a}
+.dark .mapbadge,.dark .maptools button,.dark .legend{
+ background:rgba(29,22,40,.92);border-color:#403050;color:#eee4f6;
+}
+.dark .toast{background:#f0e7f7;color:#24172d}
+.dark .suggestions{background:#1d1628;border-color:#403050}
+.dark .suggestions button:hover{background:#302343}
+.dark .navstatus{background:#1d2b3a;color:#c9e2ff}
+@media(max-width:850px){
+ #app{grid-template-columns:1fr;grid-template-rows:minmax(260px,43vh) 1fr}
+ .side{margin-top:-16px;border-radius:23px 23px 0 0;box-shadow:0 -12px 36px rgba(61,30,54,.12)}
+ .brand{border-radius:23px 23px 0 0;padding:16px 17px 14px}
+ .intro{margin:14px 14px 17px}
+ .section{padding-left:15px;padding-right:15px}
+ .maptop{top:11px;left:11px;right:11px}
+ .mapbadge{padding:9px 11px;font-size:10px}
+ .maptools button{padding:9px 11px}
+ .legend{left:11px;bottom:11px}
+}
+@media(min-width:851px) and (max-width:1100px){
+ #app{grid-template-columns:350px minmax(0,1fr)}
+ .section{padding-left:15px;padding-right:15px}
+}
+@media(prefers-reduced-motion:reduce){
+ .item,.btn,.side{animation:none!important;transition:none!important}
+}
+
 </style>
 </head>
 <body><div id="app">
@@ -157,8 +324,7 @@ function clampMapCamera(){
   const polygons=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
   for(const polygon of polygons){
    for(const ring of polygon){
-    if(!Array.isArray(ring)||ring.length<3)continue;
-    for(let i=0;i<ring.length;i++){
+    if(!Array.isArray(ring)||ring.length<3)continue;    for(let i=0;i<ring.length;i++){
      const a=ring[i],b=ring[(i+1)%ring.length];
      const dx=(b[0]-a[0])*cos,dy=b[1]-a[1],qx=(center.lng-a[0])*cos,qy=center.lat-a[1];
      const den=dx*dx+dy*dy,t=den?Math.max(0,Math.min(1,(qx*dx+qy*dy)/den)):0;
@@ -237,8 +403,7 @@ async function getFootRoute(coords,{alternatives=false}={}) {
   };
   const toOsrmRoute=route=>{
     if(!route?.geometry?.coordinates?.length||!Number.isFinite(Number(route.distance))||!Number.isFinite(Number(route.duration)))return null;
-    route.steps=(route.legs||[]).flatMap(l=>l.steps||[]).map(st=>{
-      const first=st.geometry?.coordinates?.[0];let idx=0;
+    route.steps=(route.legs||[]).flatMap(l=>l.steps||[]).map(st=>{      const first=st.geometry?.coordinates?.[0];let idx=0;
       if(first){let best=Infinity;route.geometry.coordinates.forEach((c,i)=>{const d=(c[0]-first[0])**2+(c[1]-first[1])**2;if(d<best){best=d;idx=i}})}
       const m=st.maneuver||{},turn=m.type==='turn'||m.type==='roundabout'||m.type==='rotary';
       return {instruction:turn?'Через несколько метров '+(m.modifier==='left'?'поверните налево':m.modifier==='right'?'поверните направо':m.modifier==='slight left'?'держитесь левее':m.modifier==='slight right'?'держитесь правее':'продолжайте по маршруту'):(st.name?'Продолжайте по улице '+st.name:'Продолжайте движение'),way_points:[idx,idx]};
@@ -317,8 +482,7 @@ async function getFootRoute(coords,{alternatives=false}={}) {
     throw Error('Не удалось построить пеший маршрут: ни один сервис не вернул корректный маршрут. '+failures.join(' · '));
   }
 }
-function minDistanceToReports(coords){if(!reports.length)return 99999;let min=99999;for(let i=0;i<coords.length;i+=Math.max(1,Math.floor(coords.length/80))){for(const r of reports)min=Math.min(min,haversine(coords[i],[r.lon,r.lat]))}return min}
-function routeNoisePenalty(route){return computeRouteNoisePenalty(route.geometry.coordinates,[...reports,...autoReports],minDistanceToReportsForOne,Number($('sensitivity').value))}
+function minDistanceToReports(coords){if(!reports.length)return 99999;let min=99999;for(let i=0;i<coords.length;i+=Math.max(1,Math.floor(coords.length/80))){for(const r of reports)min=Math.min(min,haversine(coords[i],[r.lon,r.lat]))}return min}function routeNoisePenalty(route){return computeRouteNoisePenalty(route.geometry.coordinates,[...reports,...autoReports],minDistanceToReportsForOne,Number($('sensitivity').value))}
 function routeNoiseExplanation(base,chosen){
  const sources=[...reports,...autoReports];
  const baseCompact=simplifyNoiseGeometry(base.geometry.coordinates,120,12),chosenCompact=simplifyNoiseGeometry(chosen.geometry.coordinates,120,12);
@@ -397,8 +561,7 @@ function minDistanceToReportsForOne(coords,r){
  if(!Array.isArray(coords)||!coords.length||!Number.isFinite(+r.lat)||!Number.isFinite(+r.lon))return Infinity;
  const cos=Math.max(0.15,Math.cos((+r.lat)*Math.PI/180));
  const xy=c=>[(+c[0]-r.lon)*111320*cos,(+c[1]-r.lat)*110540];
- const pointSeg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],den=dx*dx+dy*dy,t=den?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/den)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
- const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const pointSeg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],den=dx*dx+dy*dy,t=den?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/den)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)}; const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
  const intersects=(a,b,c,d)=>{const eps=1e-8;if(Math.max(Math.min(a[0],b[0]),Math.min(c[0],d[0]))>Math.min(Math.max(a[0],b[0]),Math.max(c[0],d[0]))+eps||Math.max(Math.min(a[1],b[1]),Math.min(c[1],d[1]))>Math.min(Math.max(a[1],b[1]),Math.max(c[1],d[1]))+eps)return false;const x1=cross(a,b,c),x2=cross(a,b,d),x3=cross(c,d,a),x4=cross(c,d,b);return ((x1<=eps&&x2>=-eps)||(x1>=-eps&&x2<=eps))&&((x3<=eps&&x4>=-eps)||(x3>=-eps&&x4<=eps))};
  let min=Infinity;
  if(Array.isArray(r.geometry)&&r.geometry.length>1){
@@ -477,8 +640,7 @@ async function buildRoute(quiet,guard=null){
   routeLayer=L.geoJSON({type:'Feature',geometry:chosen.geometry,properties:{}},{style:{color:quiet?'#e0457f':'#397bc7',weight:6,opacity:.9,lineCap:'round',className:'qw-route'}}).addTo(map);
   map.fitBounds(routeLayer.getBounds().pad(0.08),{padding:[30,30],maxZoom:17});clampMapCamera();
   const km=chosen.distance/1000,min=chosen.duration/60;
-  lastRoute={quiet:quietSelected,coords:chosen.geometry.coordinates,distance:chosen.distance,duration:chosen.duration,detour,steps:chosen.steps||[]};
-  const historyEntry={id:Date.now(),start:{lat:a.lat,lng:a.lng},end:{lat:b.lat,lng:b.lng},quiet:quietSelected,distance:chosen.distance,duration:chosen.duration,detour,created:new Date().toISOString()};
+  lastRoute={quiet:quietSelected,coords:chosen.geometry.coordinates,distance:chosen.distance,duration:chosen.duration,detour,steps:chosen.steps||[]};  const historyEntry={id:Date.now(),start:{lat:a.lat,lng:a.lng},end:{lat:b.lat,lng:b.lng},quiet:quietSelected,distance:chosen.distance,duration:chosen.duration,detour,created:new Date().toISOString()};
   routeHistory=[historyEntry,...routeHistory.filter(item=>!(item.quiet===historyEntry.quiet&&Math.abs(item.start.lat-historyEntry.start.lat)<0.00001&&Math.abs(item.start.lng-historyEntry.start.lng)<0.00001&&Math.abs(item.end.lat-historyEntry.end.lat)<0.00001&&Math.abs(item.end.lng-historyEntry.end.lng)<0.00001))].slice(0,12);
   store.set('routeHistory',routeHistory);if(activeTab==='history')renderList();
   $('routeCard').style.display='block';
@@ -557,8 +719,7 @@ function onNavigationPosition(pos){
  lastNearestIndex=near.index;
  const remaining=L.latLng(coords[coords.length-1][1],coords[coords.length-1][0]),toEnd=map.distance(ll,remaining);
  $('navStatus').textContent='GPS: точность ±'+Math.round(acc)+' м · до маршрута '+Math.round(nearest)+' м · до финиша '+Math.round(toEnd)+' м';
- const threshold=Math.max(65,acc*1.5);
- if(nearest>threshold){offRouteCount++;$('navStatus').textContent+=' · отклонение';if(offRouteCount>=3&&nearest>Math.max(90,acc*2))rerouteFromCurrent(lat,lon)}
+ const threshold=Math.max(65,acc*1.5); if(nearest>threshold){offRouteCount++;$('navStatus').textContent+=' · отклонение';if(offRouteCount>=3&&nearest>Math.max(90,acc*2))rerouteFromCurrent(lat,lon)}
  else offRouteCount=0;
  const steps=lastRoute.steps||[];
  for(let i=0;i<steps.length;i++){const wp=steps[i].way_points||[],idx=wp[0]??-1;if(idx>=0&&idx>lastTurnIndex&&idx<coords.length){const d=map.distance(ll,L.latLng(coords[idx][1],coords[idx][0]));if(d<Math.max(38,acc)){lastTurnIndex=idx;speakNav(steps[i].instruction||'Впереди поворот')}}}
@@ -637,8 +798,7 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 function addPlaceMarker(p,layer){
  const target=layer||map;
  const popup='<div class="popup-title">'+escapeHtml(p.name)+'</div><div style="font-size:12px">'+escapeHtml(p.type||'Место')+'</div><div class="popup-actions"><button onclick="window.qwFavorite('+p.id+')">В избранное</button><button onclick="window.qwNoise('+p.lat+','+p.lon+')">Отметить шум</button></div>';
- const raw=Array.isArray(p.geometry)?p.geometry:null;
- const geometry=raw&&raw.length>=2&&raw.every(point=>Array.isArray(point)&&Number.isFinite(+point[0])&&Number.isFinite(+point[1])&&inKrasnodarKrai(+point[1],+point[0]))?simplifyNoiseGeometry(raw,180,7):null;
+ const raw=Array.isArray(p.geometry)?p.geometry:null; const geometry=raw&&raw.length>=2&&raw.every(point=>Array.isArray(point)&&Number.isFinite(+point[0])&&Number.isFinite(+point[1])&&inKrasnodarKrai(+point[1],+point[0]))?simplifyNoiseGeometry(raw,180,7):null;
  if(geometry&&geometry.length>=2){
   const latlngs=geometry.map(point=>[point[1],point[0]]);
   const first=geometry[0],last=geometry[geometry.length-1];
@@ -717,8 +877,7 @@ async function loadPlaces(){
    const normalized=normalizeOSMFeatures(data.elements,inKrasnodarKrai);
    nextCache=mergePlaceCells(cache,cell.key,normalized.slice(0,180));
    store.set('osmPlacesRegionalCacheV1',nextCache);
-  }
-  const regionalFeatures=readPlaceCells(nextCache).filter(feature=>inKrasnodarKrai(feature.lat,feature.lon));
+  }  const regionalFeatures=readPlaceCells(nextCache).filter(feature=>inKrasnodarKrai(feature.lat,feature.lon));
   const split=splitOSMFeatures(regionalFeatures);
   quietFeatures=split.quietFeatures;
   places=quietFeatures.slice(0,1200).map(feature=>({...feature,id:feature.osmId,type:feature.label+' · OpenStreetMap'}));
