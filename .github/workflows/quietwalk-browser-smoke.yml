@@ -32,7 +32,7 @@ jobs:
         run: |
           npm install
           npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
 
       - name: Build production bundle
         run: npm run build
