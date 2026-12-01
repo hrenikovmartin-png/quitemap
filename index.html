@@ -434,13 +434,11 @@ async function buildRoute(quiet,guard=null){
   else{
    const candidates=[base,...(Array.isArray(base.alternatives)?base.alternatives:[])];
    const directM=haversine(start,finish);
-   // Сначала используем альтернативы, которые маршрутизатор умеет возвращать штатно.
-   // Искусственные промежуточные точки — только резерв, если провайдер не дал ни одной альтернативы.
-   // Quiet alternatives must come from pedestrian graph providers; no guessed midpoint detours.
-    const high=Number($('sensitivity').value)===3;const maxDetour=directM<1500?(high?1.3:1.18):(high?1.65:1.45);const maxExtra=high?600:400;
+   // Quiet alternatives must come from pedestrian graph providers; never invent midpoint detours.
+   const high=Number($('sensitivity').value)===3;const maxDetour=directM<1500?(high?1.3:1.18):(high?1.65:1.45);const maxExtra=high?600:400;
    const noSpike=r=>r.geometry.coordinates.every(p=>haversine(p,start)+haversine(p,finish)<=directM*1.5+120);
    const acceptable=candidates.filter(r=>r.distance<=base.distance*maxDetour&&r.distance-base.distance<=maxExtra&&r.distance>=base.distance*1.015&&noSpike(r));
-   if(autoReports.length===0&&reports.length===0&&routeQuietFeatures.length===0)toast('Нет данных о шумных объектах и тихой инфраструктуре: используется эвристический обход.');
+   if(autoReports.length===0&&reports.length===0&&routeQuietFeatures.length===0)toast('Нет данных о шуме и тихой инфраструктуре: не придумываем тихий обход, оставляем обычный пеший путь.');
    if(!acceptable.length)toast('Тихого обхода без большого крюка не нашлось, оставлен кратчайший путь');
    // Обход выбирается только при реальном преимуществе по картографическим данным.
    // Сам по себе крюк не делает маршрут тише.
