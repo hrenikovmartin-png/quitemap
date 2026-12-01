@@ -701,7 +701,7 @@ async function loadPlaces(){
   if(placeLayer){placeLayer.clearLayers();places.forEach(place=>addPlaceMarker(place,placeLayer))}
   renderList();
   const cellCount=Object.keys(nextCache?.cells||{}).length;
-  setStatus(places.length?'Собрано объектов OSM: '+places.length+' · изучено участков: '+cellCount:'В изученном участке пока не найдено подходящих объектов OSM');
+  // Background place discovery must not overwrite route/navigation status.
  }catch(error){
   const cached=readPlaceCells(store.get('osmPlacesRegionalCacheV1',{cells:{}})).filter(feature=>inKrasnodarKrai(feature.lat,feature.lon));
   const split=splitOSMFeatures(cached);
@@ -710,7 +710,7 @@ async function loadPlaces(){
   if(placeLayer){placeLayer.clearLayers();places.forEach(place=>addPlaceMarker(place,placeLayer))}
   renderList();
   if(!places.length)$('listArea').innerHTML='<div class="empty">Не удалось загрузить новые места из OpenStreetMap. Сохранённые участки остаются доступны; карта и построение маршрутов продолжают работать.</div>';
-  setStatus(places.length?'Показаны сохранённые объекты OSM · обновление участка временно недоступно':'Не удалось загрузить данные OpenStreetMap для этого участка');
+  // Keep routing and GPS status independent from background OSM place loading.
  }
 }
 function restoreHistoryRoute(id){
