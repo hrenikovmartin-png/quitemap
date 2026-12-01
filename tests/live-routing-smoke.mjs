@@ -51,6 +51,6 @@ try{
  const quietResult=await page.evaluate(()=>({status:document.getElementById('mapStatus')?.textContent||'',title:document.getElementById('routeTitle')?.textContent||'',distance:document.getElementById('distance')?.textContent||'',description:document.getElementById('routeDesc')?.textContent||''}));
  const quietElapsedMs=Date.now()-quietStartedAt;
  console.log('QUIETWALK_LIVE_QUIET_ROUTING='+JSON.stringify({...quietResult,quietElapsedMs,providerResponses,errors}));
- if(!quietResult.status.includes('построен')||!quietResult.distance||quietElapsedMs>16000||errors.length)throw Error('Live quiet-mode fallback failed: '+JSON.stringify({...quietResult,quietElapsedMs,providerResponses,errors}));
+ if(!quietResult.status.toLowerCase().includes('построен')||!quietResult.distance||quietElapsedMs>16000||errors.length)throw Error('Live quiet-mode fallback failed: '+JSON.stringify({...quietResult,quietElapsedMs,providerResponses,errors}));
  console.log('PASS: live quiet mode returns a real pedestrian route and clearly reports when mapped evidence does not justify a quiet detour.');
 }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve))}
