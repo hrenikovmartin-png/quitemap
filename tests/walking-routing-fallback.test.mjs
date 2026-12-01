@@ -30,13 +30,13 @@ test('first valid pedestrian route wins and the other requests are cancelled wit
 
 test('all provider geometries pass the same strict regional validation', () => {
   assert.match(source, /routeInsideKrai\(route\)\?route:null/);
-  assert.match(source, /routes\.map\(toOrsRoute\)\.filter\(Boolean\)/);
-  assert.match(source, /routes\.map\(toOsrmRoute\)\.filter\(Boolean\)/);
+  assert.match(routing, /map\(toOrsRoute\)\.filter\(Boolean\)/);
+  assert.match(routing, /map\(toOsrmRoute\)\.filter\(Boolean\)/);
   assert.match(source, /Полученный маршрут выходит за пределы области QuietWalk/);
 });
 
 test('FOSSGIS and Valhalla are concurrent fallbacks, not a serial last resort', () => {
   assert.match(source, /providers\.push\(async signal/);
   assert.doesNotMatch(routing, /Fallback route attempt failed/);
-  assert.doesNotMatch(source, /AbortSignal\.timeout\(12000\)|AbortSignal\.timeout\(14000\)/);
+  assert.doesNotMatch(routing, /AbortSignal\.timeout\(12000\)|AbortSignal\.timeout\(14000\)/);
 });
