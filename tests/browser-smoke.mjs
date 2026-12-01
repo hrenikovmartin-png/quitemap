@@ -37,14 +37,6 @@ try {
   let delayedOrsRequestStarted = false;
   let forceOrsFailure = false;
   let forceValhallaFailure = false;
-  let returnSingleOrsRoute = false;
-  let returnQuietOsmData = false;
-  let returnGuidedValhallaCandidate = false;
-  let guidedValhallaRequestCount = 0;
-  let guidedValhallaFactorCount = 0;
-  let waypointRequestCount = 0;
-  let fossgisAlternativesRequested = 0;
-  let returnSingleFossgisRoute = false;
   await page.addInitScript(async () => {
     const legacy = await caches.open('quietwalk-shell-v2');
     await legacy.put(new Request(new URL('legacy-cache-probe', location.href)), new Response('stale'));
@@ -98,40 +90,12 @@ try {
     if (body.alternative_routes) nativeAlternativesRequested = true;
     else plainOrsRequestCount++;
     const coords = body.coordinates || [];
-    if (coords.length > 2) waypointRequestCount++;
     const start = coords[0], end = coords[coords.length - 1];
     const base = { type: 'Feature', geometry: { type: 'LineString', coordinates: [start, end] }, properties: { summary: { distance: 1500, duration: 1000 }, segments: [] } };
     const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.0024];
     const alternative = { type: 'Feature', geometry: { type: 'LineString', coordinates: [start, mid, end] }, properties: { summary: { distance: 1570, duration: 1050 }, segments: [] } };
     const waypoint = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { summary: { distance: 1650, duration: 1100 }, segments: [] } };
-    await route.fulfill({ status: 200, contentType: 'application/geo+json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ type: 'FeatureCollection', features: coords.length === 2 ? (returnSingleOrsRoute ? [base] : [base, alternative]) : [waypoint] }) });
-  });
-  await page.route('https://valhalla1.openstreetmap.de/route', async route => {
-    if (route.request().method() === 'OPTIONS') {
-      await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, accept' } });
-      return;
-    }
-    if (forceValhallaFailure) {
-      await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: 'mock Valhalla unavailable' }) });
-      return;
-    }
-    const body = JSON.parse(route.request().postData() || '{}');
-    const coords = body.locations || [];
-    const start = [coords[0].lon, coords[0].lat], end = [coords[coords.length - 1].lon, coords[coords.length - 1].lat];
-    const routeData = { distance: 1500, duration: 1000, geometry: { type: 'LineString', coordinates: [start, end] }, legs: [] };
-    const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.0024];
-    const alternative = { distance: 1570, duration: 1050, geometry: { type: 'LineString', coordinates: [start, mid, end] }, legs: [] };
-    if (Array.isArray(body.linear_cost_factors) && body.linear_cost_factors.length) {
-      guidedValhallaRequestCount++;
-      guidedValhallaFactorCount = body.linear_cost_factors.length;
-      if (returnGuidedValhallaCandidate) {
-        const quietMid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.003];
-        const guided = { distance: 1650, duration: 1100, geometry: { type: 'LineString', coordinates: [start, quietMid, end] }, legs: [] };
-        await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: [guided] }) });
-        return;
-      }
-    }
-    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: body.alternates ? [routeData, alternative] : [routeData] }) });
+    await route.fulfill({ status: 200, contentType: 'application/geo+json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ type: 'FeatureCollection', features: coords.length === 2 ? [base, alternative] : [waypoint] }) });
   });
   const response = await page.goto('http://127.0.0.1:4173/index.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
   if (!response?.ok()) throw new Error('index.html did not load successfully');
@@ -213,22 +177,10 @@ try {
     const base = { distance: 1500, duration: 1000, geometry: { type: 'LineString', coordinates: [start, end] }, legs: [] };
     const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.0024];
     const alternative = { distance: 1570, duration: 1050, geometry: { type: 'LineString', coordinates: [start, mid, end] }, legs: [] };
-    const asksForAlternatives = url.searchParams.get('alternatives') === 'true';
-    if (asksForAlternatives) fossgisAlternativesRequested++;
-    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: asksForAlternatives && !returnSingleFossgisRoute ? [base, alternative] : [base] }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: url.searchParams.get('alternatives') === 'true' ? [base, alternative] : [base] }) });
   });
   await page.route('https://ovp.dresel.systems/api/interpreter', async route => {
-    if (!returnQuietOsmData) {
-      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements: [] }) });
-      return;
-    }
-    const start = [38.975, 45.035], end = [38.985, 45.045];
-    const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.003];
-    const elements = [
-      { type: 'way', id: 71001, center: { lat: 45.04, lon: 38.98 }, geometry: [{ lat: start[1], lon: start[0] }, { lat: end[1], lon: end[0] }], tags: { highway: 'primary', name: 'TEST_NOISY_MAIN_ROAD' } },
-      { type: 'way', id: 71002, center: { lat: mid[1], lon: mid[0] }, geometry: [{ lat: start[1], lon: start[0] }, { lat: mid[1], lon: mid[0] }, { lat: end[1], lon: end[0] }], tags: { highway: 'footway', name: 'TEST_QUIET_FOOTWAY' } }
-    ];
-    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements: [] }) });
   });
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');
@@ -274,60 +226,10 @@ try {
   }
   console.log('PASS: quiet route is built from mocked ORS alternatives and mapped noise evidence.');
 
-  // Regression: even when ORS returns only one route, QuietWalk independently
-  // asks the FOSSGIS pedestrian graph for alternatives and scores them against noise.
-  returnSingleOrsRoute = true;
-  returnSingleFossgisRoute = false;
-  const waypointsBeforeSingleRoute = waypointRequestCount;
-  const fossgisBeforeSingleRoute = fossgisAlternativesRequested;
-  await page.click('#quietBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Тихий маршрут построен'), null, { timeout: 20000 });
-  const singleRouteTitle = await page.locator('#routeTitle').textContent();
-  if (singleRouteTitle !== 'Тихий маршрут' || fossgisAlternativesRequested <= fossgisBeforeSingleRoute || waypointRequestCount !== waypointsBeforeSingleRoute) {
-    throw new Error('Independent pedestrian alternatives were not used when ORS returned one route: ' + JSON.stringify({ singleRouteTitle, fossgisAlternativesRequested, fossgisBeforeSingleRoute, waypointRequestCount, waypointsBeforeSingleRoute }));
-  }
-  console.log('PASS: a single ORS route no longer disables independent quiet-route candidate generation.');
-
-  // When both ORS and the independent graph return only the base path, do not
-  // invent a quiet bypass or label the ordinary route as quiet.
-  returnSingleFossgisRoute = true;
-  await page.click('#quietBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Построен обычный пеший маршрут'), null, { timeout: 15000 });
-  const noAlternativeTitle = await page.locator('#routeTitle').textContent();
-  if (noAlternativeTitle !== 'Обычный пеший маршрут') throw new Error('QuietWalk falsely labeled a route quiet without a distinct graph alternative.');
-  returnSingleOrsRoute = false;
-  returnSingleFossgisRoute = false;
-  console.log('PASS: no distinct alternative means no false quiet-route label.');
-
-  // A quiet route must be actively generated by the pedestrian graph, not only
-  // selected from ORS alternatives. The OSM mock marks the direct road noisy
-  // and provides a separate mapped footway for Valhalla's graph costing.
-  await page.evaluate(() => localStorage.removeItem('qwmax_osmRouteContextCache'));
-  returnQuietOsmData = true;
-  returnGuidedValhallaCandidate = true;
-  returnSingleOrsRoute = true;
-  const guidedRequestsBefore = guidedValhallaRequestCount;
-  await page.click('#quietBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Тихий маршрут построен') ||
-    (document.getElementById('mapStatus')?.textContent || '').includes('Построен обычный пеший маршрут'), { timeout: 25000 });
-  const guidedResult = await page.evaluate(() => ({
-    title: document.getElementById('routeTitle')?.textContent || '',
-    distance: document.getElementById('distance')?.textContent || '',
-    status: document.getElementById('mapStatus')?.textContent || ''
-  }));
-  if (guidedResult.title !== 'Тихий маршрут' || guidedValhallaRequestCount <= guidedRequestsBefore || guidedValhallaFactorCount < 2) {
-    throw new Error('OSM-guided pedestrian graph did not produce a quiet bypass: ' + JSON.stringify({ guidedResult, guidedValhallaRequestCount, guidedValhallaFactorCount }));
-  }
-  console.log('PASS: OSM road penalties and mapped footway preferences generate a separate quiet pedestrian candidate.');
-  returnQuietOsmData = false;
-  returnGuidedValhallaCandidate = false;
-  returnSingleOrsRoute = false;
-
-
   // Regression: a normal walking route must also call ORS. Previously the
   // request-attempt array was empty when alternatives and avoid-polygons were off.
   await page.click('#fastBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Обычный пеший маршрут построен'), { timeout: 15000 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 15000 });
   if (plainOrsRequestCount < 1) throw new Error('Regular walking route skipped ORS and did not send a plain request.');
   console.log('PASS: regular walking route sends a plain ORS request.');
   
@@ -348,14 +250,26 @@ try {
     fastDisabled: !!document.getElementById('fastBtn')?.disabled,
     quietDisabled: !!document.getElementById('quietBtn')?.disabled
   }));
-  if (afterLateResponse.routeCardDisplay !== 'none' || /пеший маршрут построен|Тихий маршрут построен/i.test(afterLateResponse.status) || afterLateResponse.fastDisabled || afterLateResponse.quietDisabled) {
+  if (afterLateResponse.routeCardDisplay !== 'none' || !afterLateResponse.status.includes('Карта готова к прогулке') || afterLateResponse.fastDisabled || afterLateResponse.quietDisabled) {
     throw new Error('A stale route response changed the UI after reset: ' + JSON.stringify(afterLateResponse));
   }
   console.log('PASS: late ORS response cannot restore a route after reset.');
 
 
   forceOrsFailure = true;
-  // Valhalla mock was installed before route integration tests so guided candidates are deterministic.
+  await page.route('https://valhalla1.openstreetmap.de/route', async route => {
+    if (forceValhallaFailure) {
+      await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: 'mock Valhalla unavailable' }) });
+      return;
+    }
+    const body = JSON.parse(route.request().postData() || '{}');
+    const coords = body.locations || [];
+    const start = [coords[0].lon, coords[0].lat], end = [coords[coords.length - 1].lon, coords[coords.length - 1].lat];
+    const routeData = { distance: 1500, duration: 1000, geometry: { type: 'LineString', coordinates: [start, end] }, legs: [] };
+    const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.0024];
+    const alternative = { distance: 1570, duration: 1050, geometry: { type: 'LineString', coordinates: [start, mid, end] }, legs: [] };
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: body.alternates ? [routeData, alternative] : [routeData] }) });
+  });
   await page.click('#resetBtn');
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');
@@ -428,12 +342,12 @@ try {
   await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Адыгея'), { timeout: 15000 });
   await page.evaluate(() => window.qwUseSearch());
   await page.click('#fastBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Обычный пеший маршрут построен'), { timeout: 20000 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 20000 });
   const adygeaRoute = await page.evaluate(() => ({
     title: document.getElementById('routeTitle')?.textContent || '',
     distance: document.getElementById('distance')?.textContent || ''
   }));
-  if (!adygeaRoute.title.includes('Обычный пеший маршрут') || !adygeaRoute.distance) {
+  if (!adygeaRoute.title.includes('Кратчайший пеший маршрут') || !adygeaRoute.distance) {
     throw new Error('Walking route inside Adygea was not built: ' + JSON.stringify(adygeaRoute));
   }
   console.log('PASS: pedestrian route calculation is accepted inside Adygea.');
