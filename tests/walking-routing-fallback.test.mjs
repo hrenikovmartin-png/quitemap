@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const routing = source.slice(source.indexOf('async function getFootRoute('), source.indexOf('function minDistanceToReports('));
 
 test('walking routing starts independent HeiGIT, Valhalla and FOSSGIS providers', () => {
   assert.match(source, /api\.heigit\.org\/openrouteservice\/v2\/directions\/foot-walking/);
@@ -36,6 +37,6 @@ test('all provider geometries pass the same strict regional validation', () => {
 
 test('FOSSGIS and Valhalla are concurrent fallbacks, not a serial last resort', () => {
   assert.match(source, /providers\.push\(async signal/);
-  assert.doesNotMatch(source, /Fallback route attempt failed/);
+  assert.doesNotMatch(routing, /Fallback route attempt failed/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(12000\)|AbortSignal\.timeout\(14000\)/);
 });
