@@ -527,6 +527,18 @@ async function getFootRoute(coords,{alternatives=false}={}) {
     // Quiet-route comparison needs independent graph alternatives from every provider.
     // Racing and cancelling the slower providers leaves only one network's route,
     // which often contains no alternatives at all.
+    // Collect alternatives briefly, but do not make the user wait for the slowest
+    // public router. A single valid provider is enough for a safe walking fallback.
+    let allFinished=false;
+    await Promise.race([
+      Promise.allSettled(tasks).then(()=>{allFinished=true}),
+      new Promise(resolve=>setTimeout(resolve,6000))
+    ]);
+    if(!allFinished){
+      controllers.forEach(controller=>{
+        if(!controller.signal.aborted)controller.abort(new DOMException('Окно сбора альтернатив завершено','AbortError'));
+      });
+    }
     const settled=await Promise.allSettled(tasks);
     const successful=settled.filter(item=>item.status==='fulfilled').map(item=>item.value);
     if(!successful.length){
@@ -721,7 +733,7 @@ async function buildRoute(quiet,guard=null){
   $('routeCard').style.display='block';
   $('routeTitle').textContent=quietSelected?'Тихий маршрут':'Кратчайший пеший маршрут';
   const providerLabel=base.provider==='HeiGIT'?'HeiGIT / OpenRouteService':(base.provider||'публичный пешеходный сервис');
-  $('routeDesc').textContent=quietSelected?((reports.length||autoReports.length||routeQuietFeatures.length)?'Вариант выбран с учётом '+([...(autoReports.length?['объектов OpenStreetMap']:[]),...(reports.length?['ваших шумовых отметок']:[]),...(routeQuietFeatures.length?['тихой инфраструктуры']:[])].join(', '))+'. '+routeNoiseExplanation(base,chosen)+' Маршрутизатор: '+providerLabel+'.':(detour>1?'Подобран обходной вариант. Без данных о шуме и тихой инфраструктуре это эвристика, а не гарантия тишины.':'Доступные данные не подтверждают преимущество по тишине.')):(quiet?'Не найден подходящий альтернативный путь с преимуществом по доступным данным; показан пеший маршрут через '+providerLabel+'.':'Пеший маршрут через '+providerLabel+'.');
+  $('routeDesc').textContent=quietSelected?((reports.length||autoReports.length||routeQuietFeatures.length)?'Вариант выбран с учётом '+([...(autoReports.length?['объектов OpenStreetMap']:[]),...(reports.length?['ваших шумовых отметок']:[]),...(routeQuietFeatures.length?['тихой инфраструктуры']:[])].join(', '))+'. '+routeNoiseExplanation(base,chosen)+' Маршрутизатор: '+providerLabel+'.':(detour>1?'Подобран обходной вариант. Без данных о шуме и тихой инфраструктуре это эвристика, а не гарантия тишины.':'Доступные данные не подтверждают преимущество по тишине.')):(quiet?'ВНИМАНИЕ: подходящий тихий обход по доступным данным не найден, поэтому показан обычный пеший маршрут через '+providerLabel+'. Он может измениться после обновления данных OSM или уточнения параметров.':'Пеший маршрут через '+providerLabel+'.');
   $('distance').textContent=km.toFixed(2)+' км';$('duration').textContent=(m=>m>=60?Math.floor(m/60)+' ч '+(m%60)+' мин':m+' мин')(Math.max(1,Math.round(min)));$('detour').textContent=quietSelected?'+'+Math.round(detour)+'%':'—';qwScore(chosen.geometry.coordinates);
   setStatus(quietSelected?'Тихий маршрут построен':(quiet?'Построен кратчайший пеший маршрут — тихий обход не найден':'Кратчайший пеший маршрут построен'));toast('Маршрут готов. Проверьте его перед выходом.');
  }catch(e){if(!isCurrent())return;console.error(e);toast(e.message+' Попробуйте ещё раз или выберите другие точки.');setStatus('Не удалось построить маршрут')}
