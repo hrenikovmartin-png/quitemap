@@ -20,9 +20,9 @@ test('public routing requests pedestrian graph costing and native alternatives',
   assert.match(source, /alternatives\?'alternatives=true&'/);
 });
 
-test('first valid pedestrian route wins and the other requests are cancelled within 8.5 seconds', () => {
+test('ordinary routing races providers while quiet routing collects cross-provider alternatives', () => {
   assert.match(source, /new AbortController\(\)/);
-  assert.match(source, /Promise\.any\(tasks\)/);
+  assert.match(source, /Promise\.any\(tasks\)/);\n  assert.match(source, /if\(alternatives\)\{[\\s\\S]*?Promise\.allSettled\(tasks\)/);\n  assert.match(source, /alternativesFromProviders/);
   assert.match(source, /setTimeout\(\(\)=>controllers\[index\]\.abort/);
   assert.match(source, /8500/);
   assert.match(source, /controller\.abort\(\)/);
