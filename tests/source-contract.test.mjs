@@ -22,7 +22,7 @@ test('every router response and final selected route is checked against the regi
   assert.match(source, /routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /return routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
-  assert.match(source, /if\(routeInsideKrai\(r\)&&!candidates\.some/);
+  assert.match(source, /routes\.map\(toOsrmRoute\)\.filter\(Boolean\)/);
 });
 
 test('camera and map bounds remain constrained to the region', () => {
@@ -143,7 +143,7 @@ test('route-context cache is bounded and quiet-feature geometries outside the re
 
 test('all selected route candidates remain subject to the existing exact regional geometry guard', () => {
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
-  assert.match(source, /if\(routeInsideKrai\(r\)&&!candidates\.some/);
+  assert.match(source, /routes\.map\(toOsrmRoute\)\.filter\(Boolean\)/);
 });
 
 
