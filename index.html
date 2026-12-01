@@ -231,7 +231,6 @@ function chooseSearch(item){const ll=L.latLng(+item.lat,+item.lon);if(!inKrasnod
 function avoidPolygons(){if(!reports.length)return null;const radius=Number($('sensitivity').value),d=radius===1?0.0007:radius===2?0.0012:0.002;return {type:'MultiPolygon',coordinates:reports.map(r=>[[[r.lon-d,r.lat-d],[r.lon+d,r.lat-d],[r.lon+d,r.lat+d],[r.lon-d,r.lat+d],[r.lon-d,r.lat-d]]])}}
 async function getFootRoute(coords,{alternatives=false}={}) {
   if(!coords.every(c=>inKrasnodarKrai(+c[1],+c[0])))throw Error('Точки маршрута должны находиться в области QuietWalk');
-  let orsError=null;
   const toOrsRoute=f=>{
     const route={geometry:f?.geometry,distance:Number(f?.properties?.summary?.distance),duration:Number(f?.properties?.summary?.duration),steps:(f?.properties?.segments||[]).flatMap(seg=>seg.steps||[]).map(st=>({instruction:st.instruction,way_points:st.way_points||[],distance:st.distance,maneuver:st.type}))};
     return route.geometry?.coordinates?.length>=2&&Number.isFinite(route.distance)&&route.distance>0&&Number.isFinite(route.duration)&&route.duration>0&&routeInsideKrai(route)?route:null;
@@ -246,78 +245,53 @@ async function getFootRoute(coords,{alternatives=false}={}) {
     }).filter(st=>st.instruction);
     return routeInsideKrai(route)?route:null;
   };
-  if(orsKey){
+  const providers=[];
+  if(orsKey)providers.push(async signal=>{
     const endpoint='https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson';
-    const polygons=avoidPolygons();
-    const request=async body=>fetch(endpoint,{method:'POST',headers:{'Authorization':orsKey,'Content-Type':'application/json','Accept':'application/geo+json, application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
-    const baseBody={coordinates:coords,instructions:true,preference:'recommended'};
-    const attempts=[];
-    // Ask ORS for alternatives first when quiet routing needs candidates. For a regular
-    // walking route, always send one plain request; previously this array could be empty,
-    // silently skipping the configured ORS provider.
-    if(alternatives){
-      attempts.push({...baseBody,alternative_routes:{target_count:3,weight_factor:1.4,share_factor:0.6},...(polygons?{options:{avoid_polygons:polygons}}:{})});
-    }else if(polygons){
-      attempts.push({...baseBody,options:{avoid_polygons:polygons}});
-    }
-    // A bounded plain walking request is the fallback if the constrained/alternative
-    // request fails. Do not retry the same body twice.
-    if(!attempts.length||alternatives||polygons)attempts.push(baseBody);
-    for(const body of attempts){
+    const polygons=avoidPolygons(),baseBody={coordinates:coords,instructions:true,preference:'recommended'};
+    const bodies=alternatives
+      ?[{...baseBody,alternative_routes:{target_count:3,weight_factor:1.4,share_factor:0.6},...(polygons?{options:{avoid_polygons:polygons}}:{})},baseBody]
+      :[...(polygons?[{...baseBody,options:{avoid_polygons:polygons}}]:[]),baseBody];
+    let lastError=null;
+    for(const body of bodies){
       try{
-        const res=await request(body);
-        if(!res.ok){const detail=(await res.text()).slice(0,500);throw Error('HeiGIT '+res.status+(detail?' — '+detail:''));}
-        const data=await res.json();
-        const features=Array.isArray(data.features)?data.features:[];
-        const routes=features.map(toOrsRoute).filter(Boolean);
-        if(!routes.length)throw Error('HeiGIT вернул ответ без корректного пешего маршрута');
-        const primary=routes[0];
-        primary.alternatives=routes.slice(1);
-        return primary;
-      }catch(error){orsError=error;console.warn('ORS route attempt failed:',error.message);}
+        const res=await fetch(endpoint,{method:'POST',headers:{'Authorization':orsKey,'Content-Type':'application/json','Accept':'application/geo+json, application/json'},body:JSON.stringify(body),signal});
+        if(!res.ok){const detail=(await res.text()).slice(0,350);throw Error('HeiGIT HTTP '+res.status+(detail?' — '+detail:''));}
+        const data=await res.json(),routes=(Array.isArray(data.features)?data.features:[]).map(toOrsRoute).filter(Boolean);
+        if(!routes.length)throw Error('HeiGIT вернул ответ без корректного маршрута внутри области');
+        const primary=routes[0];primary.alternatives=routes.slice(1);primary.provider='HeiGIT';return primary;
+      }catch(error){lastError=error;if(signal.aborted)throw error;}
     }
-  }
-  // Independent third-party fallback: Valhalla pedestrian routing.
-  // OSRM-compatible GeoJSON lets us reuse the strict geometry and region validator.
-  let valhallaError=null;
-  try{
-    const response=await fetch('https://valhalla1.openstreetmap.de/route',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Accept':'application/json','X-Client-Id':'quietwalk.github.io'},
-      body:JSON.stringify({
-        locations:coords.map(c=>({lon:+c[0],lat:+c[1]})),
-        costing:'pedestrian',units:'km',language:'ru-RU',
-        format:'osrm',shape_format:'geojson',directions_type:'instructions',
-        ...(alternatives?{alternates:2}:{})
-      }),
-      signal:AbortSignal.timeout(12000),cache:'no-store'
-    });
+    throw lastError||Error('HeiGIT не вернул маршрут');
+  });
+  providers.push(async signal=>{
+    const response=await fetch('https://valhalla1.openstreetmap.de/route',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({locations:coords.map(c=>({lon:+c[0],lat:+c[1]})),costing:'pedestrian',units:'km',language:'ru-RU',format:'osrm',shape_format:'geojson',directions_type:'instructions',...(alternatives?{alternates:2}:{})}),signal,cache:'no-store'});
     if(!response.ok)throw Error('Valhalla HTTP '+response.status+' '+response.statusText);
-    const data=await response.json();
-    if(!Array.isArray(data.routes)||!data.routes.length)throw Error('Valhalla: '+(data.error||data.status||'маршрут не найден'));
-    const routes=data.routes.map(toOsrmRoute).filter(Boolean);
-    if(!routes.length)throw Error('Valhalla вернул маршрут с некорректной геометрией или за границами региона');
-    const primary=routes[0];primary.alternatives=routes.slice(1);return primary;
-  }catch(error){valhallaError=error;console.warn('Valhalla pedestrian fallback failed:',error?.message||error);}
-  // FOSSGIS remains the final fallback if ORS and Valhalla are unavailable.
-  // Its documented endpoint path still uses the OSRM protocol profile segment "driving".
-  const path=coords.map(c=>c[0]+','+c[1]).join(';');
-  const baseUrl='https://routing.openstreetmap.de/routed-foot/route/v1/driving/'+path+'?overview=full&geometries=geojson&steps=true';
-  const urls=alternatives?[baseUrl.replace('?overview=','?alternatives=true&overview='),baseUrl]:[baseUrl];
-  let fallbackError=null;
-  for(const url of urls){
-    try{
-      const res=await fetch(url,{signal:AbortSignal.timeout(14000)});
-      if(!res.ok)throw Error('FOSSGIS '+res.status+' '+res.statusText);
-      const data=await res.json();
-      if(data.code!=='Ok'||!Array.isArray(data.routes)||!data.routes.length)throw Error('FOSSGIS: '+(data.message||data.code||'маршрут не найден'));
-      const routes=data.routes.map(toOsrmRoute).filter(Boolean);
-      if(!routes.length)throw Error('FOSSGIS вернул маршрут с некорректной геометрией или за границами региона');
-      const primary=routes[0];primary.alternatives=routes.slice(1);return primary;
-    }catch(error){fallbackError=error;console.warn('Fallback route attempt failed:',error.message);}
+    const data=await response.json();if(!Array.isArray(data.routes)||!data.routes.length)throw Error('Valhalla: '+(data.error||data.status||'маршрут не найден'));
+    const routes=data.routes.map(toOsrmRoute).filter(Boolean);if(!routes.length)throw Error('Valhalla вернул некорректный маршрут или маршрут за границами области');
+    const primary=routes[0];primary.alternatives=routes.slice(1);primary.provider='Valhalla';return primary;
+  });
+  providers.push(async signal=>{
+    const path=coords.map(c=>c[0]+','+c[1]).join(';'),url='https://routing.openstreetmap.de/routed-foot/route/v1/driving/'+path+'?'+(alternatives?'alternatives=true&':'')+'overview=full&geometries=geojson&steps=true';
+    const response=await fetch(url,{signal,cache:'no-store'});if(!response.ok)throw Error('FOSSGIS HTTP '+response.status+' '+response.statusText);
+    const data=await response.json();if(data.code!=='Ok'||!Array.isArray(data.routes)||!data.routes.length)throw Error('FOSSGIS: '+(data.message||data.code||'маршрут не найден'));
+    const routes=data.routes.map(toOsrmRoute).filter(Boolean);if(!routes.length)throw Error('FOSSGIS вернул некорректный маршрут или маршрут за границами области');
+    const primary=routes[0];primary.alternatives=routes.slice(1);primary.provider='FOSSGIS';return primary;
+  });
+  const controllers=providers.map(()=>new AbortController());
+  const tasks=providers.map((provider,index)=>{
+    const timer=setTimeout(()=>controllers[index].abort(new DOMException('Истекло время ожидания маршрутизатора','TimeoutError')),8500);
+    return provider(controllers[index].signal).then(route=>({route,index})).finally(()=>clearTimeout(timer));
+  });
+  try{
+    const winner=await Promise.any(tasks);
+    controllers.forEach((controller,index)=>{if(index!==winner.index)controller.abort()});
+    return winner.route;
+  }catch(error){
+    const labels=orsKey?['HeiGIT','Valhalla','FOSSGIS']:['Valhalla','FOSSGIS'];
+    const failures=(error?.errors||[]).map((item,index)=>labels[index]+': '+(item?.message||'ошибка сети'));
+    throw Error('Не удалось построить пеший маршрут: ни один сервис не вернул корректный маршрут. '+failures.join(' · '));
   }
-  const orsDetail=orsError?' ORS: '+orsError.message:'';
-  throw Error('Не удалось построить пеший маршрут. Проверьте доступность сети и сервисов маршрутизации.'+orsDetail+(fallbackError?' Резервный сервис: '+fallbackError.message:''));
 }
 function minDistanceToReports(coords){if(!reports.length)return 99999;let min=99999;for(let i=0;i<coords.length;i+=Math.max(1,Math.floor(coords.length/80))){for(const r of reports)min=Math.min(min,haversine(coords[i],[r.lon,r.lat]))}return min}
 function routeNoisePenalty(route){return computeRouteNoisePenalty(route.geometry.coordinates,[...reports,...autoReports],minDistanceToReportsForOne,Number($('sensitivity').value))}
@@ -460,25 +434,11 @@ async function buildRoute(quiet,guard=null){
   else{
    const candidates=[base,...(Array.isArray(base.alternatives)?base.alternatives:[])];
    const directM=haversine(start,finish);
-   // Сначала используем альтернативы, которые маршрутизатор умеет возвращать штатно.
-   // Искусственные промежуточные точки — только резерв, если провайдер не дал ни одной альтернативы.
-   if(candidates.length===1){
-    const dx=b.lng-a.lng,dy=b.lat-a.lat;
-    const cosL=Math.cos((a.lat+b.lat)/2*Math.PI/180),mx=dx*cosL*111320,my=dy*111320,L2=Math.hypot(mx,my)||1;
-    const offsets=[0.10,0.20].map(k=>Math.max(60,Math.min(600,directM*k)));
-    for(const off of offsets){
-     for(const sign of [-1,1]){
-      if(!isCurrent())return;
-      const mid=L.latLng((a.lat+b.lat)/2+sign*(mx/L2)*off/111320,(a.lng+b.lng)/2-sign*(my/L2)*off/(111320*cosL));
-      if(!inKrasnodarKrai(mid.lat,mid.lng))continue;
-      try{await new Promise(resolve=>setTimeout(resolve,250));if(!isCurrent())return;const r=await getFootRoute([start,[mid.lng,mid.lat],finish]);if(routeInsideKrai(r)&&!candidates.some(x=>Math.abs(x.distance-r.distance)<15&&x.geometry.coordinates.length===r.geometry.coordinates.length))candidates.push(r)}catch(e){console.warn('Quiet candidate rejected:',e.message)}
-     }
-    }
-   }
+   // Quiet alternatives must come from pedestrian graph providers; never invent midpoint detours.
    const high=Number($('sensitivity').value)===3;const maxDetour=directM<1500?(high?1.3:1.18):(high?1.65:1.45);const maxExtra=high?600:400;
    const noSpike=r=>r.geometry.coordinates.every(p=>haversine(p,start)+haversine(p,finish)<=directM*1.5+120);
    const acceptable=candidates.filter(r=>r.distance<=base.distance*maxDetour&&r.distance-base.distance<=maxExtra&&r.distance>=base.distance*1.015&&noSpike(r));
-   if(autoReports.length===0&&reports.length===0&&routeQuietFeatures.length===0)toast('Нет данных о шумных объектах и тихой инфраструктуре: используется эвристический обход.');
+   if(autoReports.length===0&&reports.length===0&&routeQuietFeatures.length===0)toast('Нет данных о шуме и тихой инфраструктуре: не придумываем тихий обход, оставляем обычный пеший путь.');
    if(!acceptable.length)toast('Тихого обхода без большого крюка не нашлось, оставлен кратчайший путь');
    // Обход выбирается только при реальном преимуществе по картографическим данным.
    // Сам по себе крюк не делает маршрут тише.
@@ -499,7 +459,8 @@ async function buildRoute(quiet,guard=null){
   store.set('routeHistory',routeHistory);if(activeTab==='history')renderList();
   $('routeCard').style.display='block';
   $('routeTitle').textContent=quietSelected?'Тихий маршрут':'Кратчайший пеший маршрут';
-  $('routeDesc').textContent=quietSelected?((reports.length||autoReports.length||routeQuietFeatures.length)?'Вариант выбран с учётом '+([...(autoReports.length?['объектов OpenStreetMap']:[]),...(reports.length?['ваших шумовых отметок']:[]),...(routeQuietFeatures.length?['тихой инфраструктуры']:[])].join(', '))+'. '+routeNoiseExplanation(base,chosen):(detour>1?'Подобран обходной вариант. Без данных о шуме и тихой инфраструктуре это эвристика, а не гарантия тишины.':'Доступные данные не подтверждают преимущество по тишине.')):(quiet?'Не найден подходящий альтернативный путь с преимуществом по доступным данным; показан кратчайший пеший маршрут.':(orsKey?'Кратчайший пеший вариант через OpenRouteService.':'Кратчайший доступный пеший вариант через резервный маршрутизатор.'));
+  const providerLabel=base.provider==='HeiGIT'?'HeiGIT / OpenRouteService':(base.provider||'публичный пешеходный сервис');
+  $('routeDesc').textContent=quietSelected?((reports.length||autoReports.length||routeQuietFeatures.length)?'Вариант выбран с учётом '+([...(autoReports.length?['объектов OpenStreetMap']:[]),...(reports.length?['ваших шумовых отметок']:[]),...(routeQuietFeatures.length?['тихой инфраструктуры']:[])].join(', '))+'. '+routeNoiseExplanation(base,chosen)+' Маршрутизатор: '+providerLabel+'.':(detour>1?'Подобран обходной вариант. Без данных о шуме и тихой инфраструктуре это эвристика, а не гарантия тишины.':'Доступные данные не подтверждают преимущество по тишине.')):(quiet?'Не найден подходящий альтернативный путь с преимуществом по доступным данным; показан пеший маршрут через '+providerLabel+'.':'Пеший маршрут через '+providerLabel+'.');
   $('distance').textContent=km.toFixed(2)+' км';$('duration').textContent=(m=>m>=60?Math.floor(m/60)+' ч '+(m%60)+' мин':m+' мин')(Math.max(1,Math.round(min)));$('detour').textContent=quietSelected?'+'+Math.round(detour)+'%':'—';qwScore(chosen.geometry.coordinates);
   setStatus(quietSelected?'Тихий маршрут построен':(quiet?'Построен кратчайший пеший маршрут — тихий обход не найден':'Кратчайший пеший маршрут построен'));toast('Маршрут готов. Проверьте его перед выходом.');
  }catch(e){if(!isCurrent())return;console.error(e);toast(e.message+' Попробуйте ещё раз или выберите другие точки.');setStatus('Не удалось построить маршрут')}
@@ -740,7 +701,7 @@ async function loadPlaces(){
   if(placeLayer){placeLayer.clearLayers();places.forEach(place=>addPlaceMarker(place,placeLayer))}
   renderList();
   const cellCount=Object.keys(nextCache?.cells||{}).length;
-  setStatus(places.length?'Собрано объектов OSM: '+places.length+' · изучено участков: '+cellCount:'В изученном участке пока не найдено подходящих объектов OSM');
+  // Background place discovery must not overwrite route/navigation status.
  }catch(error){
   const cached=readPlaceCells(store.get('osmPlacesRegionalCacheV1',{cells:{}})).filter(feature=>inKrasnodarKrai(feature.lat,feature.lon));
   const split=splitOSMFeatures(cached);
@@ -749,7 +710,7 @@ async function loadPlaces(){
   if(placeLayer){placeLayer.clearLayers();places.forEach(place=>addPlaceMarker(place,placeLayer))}
   renderList();
   if(!places.length)$('listArea').innerHTML='<div class="empty">Не удалось загрузить новые места из OpenStreetMap. Сохранённые участки остаются доступны; карта и построение маршрутов продолжают работать.</div>';
-  setStatus(places.length?'Показаны сохранённые объекты OSM · обновление участка временно недоступно':'Не удалось загрузить данные OpenStreetMap для этого участка');
+  // Keep routing and GPS status independent from background OSM place loading.
  }
 }
 function restoreHistoryRoute(id){

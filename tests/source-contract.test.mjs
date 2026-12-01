@@ -22,7 +22,7 @@ test('every router response and final selected route is checked against the regi
   assert.match(source, /routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /return routeInsideKrai\(route\)\?route:null/);
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
-  assert.match(source, /if\(routeInsideKrai\(r\)&&!candidates\.some/);
+  assert.match(source, /routes\.map\(toOsrmRoute\)\.filter\(Boolean\)/);
 });
 
 test('camera and map bounds remain constrained to the region', () => {
@@ -143,7 +143,7 @@ test('route-context cache is bounded and quiet-feature geometries outside the re
 
 test('all selected route candidates remain subject to the existing exact regional geometry guard', () => {
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
-  assert.match(source, /if\(routeInsideKrai\(r\)&&!candidates\.some/);
+  assert.match(source, /routes\.map\(toOsrmRoute\)\.filter\(Boolean\)/);
 });
 
 
@@ -182,8 +182,9 @@ test('quiet place map rendering draws detailed geometry only when every vertex i
 test('quiet routing requests native ORS alternatives and preserves the base route fallback', () => {
   assert.match(source, /alternative_routes:\{target_count:3,weight_factor:1\.4,share_factor:0\.6\}/);
   assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
-  assert.match(source, /if\(candidates\.length===1\)/);
-  assert.match(source, /attempts\.push\(baseBody\)/);
+  assert.match(source, /providers\.push\(async signal/);
+  assert.match(source, /alternates:2/);
+  assert.match(source, /alternatives\?'alternatives=true&'/);
 });
 
 test('quiet-route labels only claim a quiet alternative when a different route was selected', () => {
@@ -194,8 +195,8 @@ test('quiet-route labels only claim a quiet alternative when a different route w
 });
 
 test('route provider failures report both ORS and public fallback diagnostics without exposing API keys', () => {
-  assert.match(source, /Не удалось построить пеший маршрут\. Проверьте доступность сети и сервисов маршрутизации/);
-  assert.match(source, /fallbackError\.message/);
+  assert.match(source, /Не удалось построить пеший маршрут: ни один сервис не вернул корректный маршрут/);
+  assert.match(source, /item\?\.message\|\|'ошибка сети'/);
   assert.doesNotMatch(source, /orsKey\s*\+|Authorization[^\n]*orsKey[^\n]*toast/);
 });
 
@@ -212,20 +213,24 @@ test('stopping GPS navigation invalidates an in-flight automatic reroute', () =>
   assert.match(source, /function stopNavigation\(\)\{\s*navSession\+\+;navActive=false/);
 });
 
-test('walking route provider retries and OSM enrichment have bounded deadlines', () => {
-  assert.match(source, /AbortSignal\.timeout\(10000\)/);
-  assert.match(source, /AbortSignal\.timeout\(14000\)/);
-  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),8000\)/);
-  assert.match(source, /if\(alternatives\)\{\s*attempts\.push\(\{\.\.\.baseBody,alternative_routes:/);
-  assert.match(source, /if\(!attempts\.length\|\|alternatives\|\|polygons\)attempts\.push\(baseBody\)/);
-  assert.match(source, /const contextPromise=quiet\?loadRouteContext\(a,b\)\.catch/);
-  assert.match(source, /const quietFeaturesForRoute=split\.quietFeatures\.slice\(0,100\)/);
-  assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
+test('pedestrian providers race in parallel with a strict total deadline', () => {
+  assert.match(source, /const providers=\[\]/);
+  assert.match(source, /providers\.push\(async signal/);
+  assert.match(source, /new AbortController\(\)/);
+  assert.match(source, /Promise\.any\(tasks\)/);
+  assert.match(source, /setTimeout\(\(\)=>controllers\[index\]\.abort/);
+  assert.match(source, /8500/);
+  assert.match(source, /controller\.abort\(\)/);
   assert.match(source, /routeBuildSequence\+\+;\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.match(source, /const buildId=\+\+routeBuildSequence/);
   assert.match(source, /if\(!isCurrent\(\)\)return/);
-  assert.match(source, /catch\(e\)\{if\(!isCurrent\(\)\)return;console\.error\(e\)/);
-  assert.match(source, /if\(buildId===routeBuildSequence\)\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
-  assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)/);
-  assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);
+  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),8000\)/);
+  assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
+  assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)|AbortSignal\.timeout\(22000\)|AbortSignal\.timeout\(14000\)/);
+  assert.doesNotMatch(source, /if\(candidates\.length===1\)/);
+});
+
+test('background place loading cannot overwrite route and navigation status', () => {
+  assert.match(source, /Background place discovery must not overwrite route\/navigation status/);
+  assert.match(source, /Keep routing and GPS status independent from background OSM place loading/);
 });

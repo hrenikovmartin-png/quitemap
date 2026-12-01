@@ -35,8 +35,10 @@ try {
   let plainOrsRequestCount = 0;
   let delayNextOrsRequest = false;
   let delayedOrsRequestStarted = false;
+  let nextOrsDelayMs = 900;
   let forceOrsFailure = false;
   let forceValhallaFailure = false;
+  let forceFossgisFailure = false;
   await page.addInitScript(async () => {
     const legacy = await caches.open('quietwalk-shell-v2');
     await legacy.put(new Request(new URL('legacy-cache-probe', location.href)), new Response('stale'));
@@ -85,7 +87,7 @@ try {
     if (delayNextOrsRequest) {
       delayNextOrsRequest = false;
       delayedOrsRequestStarted = true;
-      await new Promise(resolve => setTimeout(resolve, 900));
+      await new Promise(resolve => setTimeout(resolve, nextOrsDelayMs));
     }
     if (body.alternative_routes) nativeAlternativesRequested = true;
     else plainOrsRequestCount++;
@@ -115,7 +117,7 @@ try {
     const swReady = await Promise.race([navigator.serviceWorker?.ready.then(registration => !!registration.active).catch(() => false) ?? Promise.resolve(false), new Promise(resolve => setTimeout(() => resolve(false), 20000))]);
     const manifestResponse = await fetch('manifest.webmanifest');
     const manifest = manifestResponse.ok ? await manifestResponse.json() : null;
-    const shellCache = await caches.open('quietwalk-shell-v3').catch(() => null);
+    const shellCache = await caches.open('quietwalk-shell-v4').catch(() => null);
     const cachedBoundary = !!(shellCache && await shellCache.match(new URL('krasnodar-krai.geojson.gz.b64', document.baseURI).href));
     const status = document.getElementById('mapStatus')?.textContent || '';
     const boundaryResponse = await fetch('krasnodar-krai.geojson.gz.b64', { cache: 'no-store' });
@@ -136,7 +138,7 @@ try {
       serviceWorkerReady: swReady,
       manifestLoaded: !!manifest && manifest.short_name === 'QuietWalk',
       offlineBoundaryCached: cachedBoundary,
-      legacyCacheRemoved: !(await caches.keys()).includes('quietwalk-shell-v2'),
+      legacyCacheRemoved: !(await caches.keys()).some(key => ['quietwalk-shell-v2', 'quietwalk-shell-v3'].includes(key)),
       leafletLoaded: !!window.L,
       mapCreated: !!document.querySelector('#map.leaflet-container'),
       boundaryHttpOk: boundaryResponse.ok,
@@ -170,6 +172,10 @@ try {
   // Mock Overpass only after the initial boundary/shell checks; startup place loading
   // is intentionally left untouched so this integration test cannot mask boundary state.
   await page.route('https://routing.openstreetmap.de/routed-foot/**', async route => {
+    if (forceFossgisFailure) {
+      await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Error', message: 'mock FOSSGIS unavailable' }) });
+      return;
+    }
     const url = new URL(route.request().url());
     const path = url.pathname.split('/driving/')[1] || '';
     const coords = path.split(';').map(pair => pair.split(',').map(Number));
@@ -257,7 +263,12 @@ try {
 
 
   forceOrsFailure = true;
+  forceFossgisFailure = true;
   await page.route('https://valhalla1.openstreetmap.de/route', async route => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, accept, x-client-id' } });
+      return;
+    }
     if (forceValhallaFailure) {
       await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: 'mock Valhalla unavailable' }) });
       return;
@@ -271,6 +282,28 @@ try {
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: body.alternates ? [routeData, alternative] : [routeData] }) });
   });
   await page.click('#resetBtn');
+  await page.fill('#searchInput', 'TEST_START');
+  await page.click('#searchBtn');
+  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Краснодар'), { timeout: 15000 });
+  await page.evaluate(() => window.qwUseSearch());
+  await page.fill('#searchInput', 'TEST_END');
+  await page.click('#searchBtn');
+  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Краснодар'), { timeout: 15000 });
+  await page.evaluate(() => window.qwUseSearch());
+
+  // A slow HeiGIT foot-walking response must not block a healthy pedestrian fallback.
+  forceOrsFailure = false;
+  nextOrsDelayMs = 2200;
+  delayNextOrsRequest = true;
+  const parallelStart = Date.now();
+  await page.click('#fastBtn');
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 1800 });
+  const parallelElapsed = Date.now() - parallelStart;
+  if (parallelElapsed >= 1800) throw new Error('Pedestrian fallback waited for slow HeiGIT: ' + parallelElapsed + 'ms');
+  console.log('PASS: a public pedestrian provider completes the route while HeiGIT is slow (' + parallelElapsed + 'ms).');
+  await page.click('#resetBtn');
+  forceOrsFailure = true;
+
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');
   await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Краснодар'), { timeout: 15000 });
@@ -297,6 +330,7 @@ try {
   console.log('PASS: quiet route is built through Valhalla when ORS is unavailable.');
 
   forceValhallaFailure = true;
+  forceFossgisFailure = false;
   await page.click('#resetBtn');
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');

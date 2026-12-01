@@ -1,0 +1,31 @@
+name: QuietWalk live pedestrian routing check
+
+on:
+  push:
+    branches:
+      - fix/parallel-foot-routing-2026-12
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-routing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout tested revision
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser test runner
+        run: |
+          npm install
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Build production bundle
+        run: npm run build
+      - name: Test real pedestrian providers through browser CORS
+        run: node tests/live-routing-smoke.mjs
