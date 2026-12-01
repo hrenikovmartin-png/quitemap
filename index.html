@@ -264,12 +264,73 @@ body{background:var(--bg);color:var(--ink);letter-spacing:-.012em}
 .dark .intro:before,.dark .routecard:after{border-color:#b69bff28;box-shadow:0 0 0 12px #b69bff0b,0 0 0 25px #b69bff08}
 @media(max-width:850px){.logo{width:42px;height:42px;flex-basis:42px;border-radius:14px}.logo svg{width:33px;height:33px}}
 
+
+/* QuietWalk welcome card — readable copy + original route illustration */
+.intro{
+ position:relative;isolation:isolate;display:flex;align-items:center;
+ min-height:158px;padding:19px 16px 17px;margin:17px 18px 19px;
+ overflow:hidden;border:1px solid rgba(218,151,188,.42);border-radius:22px;
+ background:linear-gradient(116deg,#fff0f6 0%,#fceaf4 48%,#f0eaff 100%);
+ box-shadow:0 12px 30px rgba(145,65,112,.09),inset 0 1px 0 #ffffffc9;
+}
+.intro:before,.intro:after{content:none!important}
+.intro-copy{position:relative;z-index:2;width:100%;max-width:225px}
+.intro-kicker{display:flex;align-items:center;gap:7px;margin-bottom:9px;color:#98617f;font-size:9px;font-weight:800;letter-spacing:1.05px}
+.intro-kicker-dot{width:7px;height:7px;border-radius:50%;background:#d85a98;box-shadow:0 0 0 4px #d85a981b}
+.intro strong{display:block;max-width:205px;color:#392338;font-size:19px;line-height:1.2;font-weight:800;letter-spacing:-.8px}
+.intro p{max-width:205px;margin:8px 0 10px;color:#755c70;font-size:11px;line-height:1.55}
+.intro-note{display:inline-flex;align-items:center;gap:7px;color:#a33d75;font-size:9px;font-weight:800;letter-spacing:.01em}
+.intro-note-line{width:19px;height:2px;border-radius:2px;background:linear-gradient(90deg,#d85a98,#9b72d8)}
+.intro-art{position:absolute;z-index:1;right:2px;top:50%;width:132px;height:132px;transform:translateY(-50%);color:#b46b9b;opacity:.95;pointer-events:none}
+.intro-art svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 7px 12px #9b72d822)}
+.dark .intro{
+ background:linear-gradient(116deg,#302039 0%,#291d39 52%,#241d3d 100%);
+ border-color:#584064;box-shadow:0 12px 30px #0003,inset 0 1px 0 #ffffff0c;
+}
+.dark .intro-kicker{color:#d2b1d5}.dark .intro-kicker-dot{background:#c59af4;box-shadow:0 0 0 4px #c59af422}
+.dark .intro strong{color:#f5eafa}.dark .intro p{color:#cbbbd5}.dark .intro-note{color:#d7b6f1}
+.dark .intro-note-line{background:linear-gradient(90deg,#d18fbe,#a98aee)}
+.dark .intro-art{color:#b99bdf;opacity:.9}
+@media(max-width:850px){
+ .intro{min-height:150px;margin:14px 14px 17px;padding:17px 16px}
+ .intro-copy{max-width:min(235px,64%)}
+ .intro-art{right:1px;width:132px;height:132px}
+}
+@media(max-width:390px){
+ .intro-copy{max-width:66%}
+ .intro strong{font-size:17px;max-width:180px}
+ .intro p{font-size:10px;max-width:175px}
+ .intro-art{right:-9px;width:116px;height:116px;opacity:.82}
+}
+
 </style>
 </head>
 <body><div id="app">
 <aside class="side">
  <header class="brand"><div class="brandmark"><div class="logo" aria-label="QuietWalk logo"><svg viewBox="0 0 48 48" role="img" aria-hidden="true"><path d="M8 31.5C8 18.5 16.2 9 27.1 9c7.5 0 12.1 5.2 12.1 12.1 0 10.1-7.5 17.9-17 17.9-5.8 0-10-3-10-8.2 0-4.3 3.2-7.5 7.3-7.5 3.5 0 5.8 2.2 5.8 5.2 0 2.3-1.6 4-3.8 4" fill="none" stroke="white" stroke-width="3.1" stroke-linecap="round"/><path d="M23 23.8c1.7-5.3 5.5-8.3 11.6-9.2-1.1 5.5-4.7 9-10.7 10.2" fill="none" stroke="#ffe8f3" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="34.5" cy="33.5" r="2" fill="#ffe8f3"/></svg></div><div><h1>QuietWalk <span style="color:var(--green)">MAX</span></h1><small>Маршруты, в которых легче дышать</small></div></div><button class="iconbtn" id="themeBtn" title="Сменить тему" aria-label="Сменить тему"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button></header>
- <div class="intro"><strong>Город можно пройти тише.</strong><p>Карта, поиск и маршруты охватывают Краснодарский край и Республику Адыгея. Укажите начало и конец прогулки — QuietWalk сравнит пешеходные варианты и постарается обойти отмеченные шумные места.</p></div>
+ <div class="intro">
+  <div class="intro-copy">
+   <span class="intro-kicker"><span class="intro-kicker-dot"></span> ПРОГУЛКИ В СВОЁМ РИТМЕ</span>
+   <strong>Город можно пройти тише.</strong>
+   <p>Выбирайте спокойный путь среди улиц и зелёных мест Краснодарского края и Адыгеи.</p>
+   <span class="intro-note"><span class="intro-note-line"></span> Найдите свой тихий маршрут</span>
+  </div>
+  <div class="intro-art" aria-hidden="true">
+   <svg viewBox="0 0 150 142" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M75 5C113 5 143 34 143 72S113 139 75 139 7 110 7 72 37 5 75 5Z" stroke="currentColor" stroke-opacity=".12"/>
+    <path d="M75 17C105 17 130 42 130 72S105 127 75 127 20 102 20 72 45 17 75 17Z" stroke="currentColor" stroke-opacity=".10" stroke-dasharray="3 5"/>
+    <path d="M31 103C47 103 45 78 65 78C82 78 76 48 98 48C111 48 113 62 124 62" stroke="url(#qwRoute)" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 1"/>
+    <circle cx="31" cy="103" r="7" fill="#fff" stroke="#D85A98" stroke-width="4"/>
+    <circle cx="124" cy="62" r="7" fill="#fff" stroke="#9B72D8" stroke-width="4"/>
+    <path d="M78 30C88 20 105 22 111 33C101 38 87 39 78 30Z" fill="#8DBD9D" fill-opacity=".85"/>
+    <path d="M91 39C94 31 101 26 111 33" stroke="#4F9975" stroke-width="2" stroke-linecap="round"/>
+    <path d="M42 43L49 31L56 43V58H42V43Z" fill="#D98AB1" fill-opacity=".32" stroke="#C56D9A" stroke-opacity=".65"/>
+    <path d="M39 43L49 34L59 43" stroke="#C56D9A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="104" cy="103" r="3" fill="#B28AD9"/><circle cx="114" cy="112" r="2" fill="#D98AB1"/><circle cx="91" cy="115" r="2" fill="#8DBD9D"/>
+    <defs><linearGradient id="qwRoute" x1="31" y1="103" x2="124" y2="62" gradientUnits="userSpaceOnUse"><stop stop-color="#D85A98"/><stop offset="1" stop-color="#9271D7"/></linearGradient></defs>
+   </svg>
+  </div>
+ </div>
  <section class="section"><div class="eyebrow">Найти место</div><div class="search"><input id="searchInput" placeholder="Адрес, улица или место…" autocomplete="off"><button class="btn primary" id="searchBtn">Найти</button></div><div class="suggestions" id="suggestions"></div><div class="actions"><button class="btn soft" id="favoritePlaceBtn">Добавить место в избранное</button><button class="btn warn" id="quickNoiseBtn">Добавить шумовую отметку</button></div><p class="hint">Поиск OpenStreetMap охватывает Краснодарский край и Адыгею. Выберите результат, чтобы поставить точку на карте.</p></section>
  <section class="section"><div class="eyebrow">Ваш маршрут</div><div class="points"><div class="point"><b>Старт</b><span id="startLabel">Нажмите на карту</span></div><div class="point"><b>Финиш</b><span id="endLabel">Нажмите на карту</span></div></div><div class="actions"><button class="btn primary" id="quietBtn">Найти тихий путь</button><button class="btn soft" id="fastBtn">Прямой пеший</button><button class="btn plain" id="geoBtn">Моё местоположение</button><button class="btn plain" id="shareBtn">Поделиться</button><button class="btn plain wide" id="importGpxBtn">Импортировать GPX</button><input id="gpxInput" type="file" accept=".gpx,application/gpx+xml,application/xml" hidden><button class="btn primary wide" id="startNavBtn">Начать GPS-навигацию</button><button class="btn warn wide" id="stopNavBtn" disabled>Завершить навигацию</button><button class="btn plain wide" id="resetBtn">Сбросить маршрут</button></div>
  <div class="navstatus" id="navStatus">GPS-навигация выключена</div><div class="routecard" id="routeCard"><h3 id="routeTitle">Маршрут готов</h3><p id="routeDesc"></p><div class="stats"><div class="stat"><b id="distance">—</b><small>расстояние</small></div><div class="stat"><b id="duration">—</b><small>в пути</small></div><div class="stat"><b id="detour">—</b><small>обход</small></div></div><div class="actions" style="margin-top:12px"><button class="btn soft" id="downloadGpxBtn">Скачать GPX</button><button class="btn plain" id="downloadGeoBtn">Скачать GeoJSON</button></div></div>
