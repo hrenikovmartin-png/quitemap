@@ -39,6 +39,18 @@ try{
  await page.waitForFunction(()=>{const status=document.getElementById('mapStatus')?.textContent||'';return status.includes('Кратчайший пеший маршрут построен')||status.includes('Не удалось построить маршрут')},{timeout:14000});
  const result=await page.evaluate(()=>({status:document.getElementById('mapStatus')?.textContent||'',title:document.getElementById('routeTitle')?.textContent||'',distance:document.getElementById('distance')?.textContent||'',toast:document.getElementById('toast')?.textContent||''}));
  const elapsedMs=Date.now()-startedAt;console.log('QUIETWALK_LIVE_ROUTING='+JSON.stringify({...result,elapsedMs,providerResponses,errors}));
- if(!result.status.includes('Кратчайший пеший маршрут построен')||!result.distance||errors.length)throw Error('Live browser pedestrian routing failed: '+JSON.stringify({...result,elapsedMs,providerResponses,errors}));
+ if(!result.status.includes('Кратчайший пеший маршрут построен')||!result.distance||!providerResponses.some(item=>item.status===200)||errors.length)throw Error('Live browser pedestrian routing failed: '+JSON.stringify({...result,elapsedMs,providerResponses,errors}));
  console.log('PASS: a real public pedestrian provider built an in-region route in the browser.');
+
+ const quietStartedAt=Date.now();
+ await page.click('#quietBtn');
+ await page.waitForFunction(()=>{
+  const status=document.getElementById('mapStatus')?.textContent||'';
+  return status.includes('Тихий маршрут построен')||status.includes('Построен кратчайший пеший маршрут — тихий обход не найден')||status.includes('Не удалось построить маршрут');
+ },{timeout:16000});
+ const quietResult=await page.evaluate(()=>({status:document.getElementById('mapStatus')?.textContent||'',title:document.getElementById('routeTitle')?.textContent||'',distance:document.getElementById('distance')?.textContent||'',description:document.getElementById('routeDesc')?.textContent||''}));
+ const quietElapsedMs=Date.now()-quietStartedAt;
+ console.log('QUIETWALK_LIVE_QUIET_ROUTING='+JSON.stringify({...quietResult,quietElapsedMs,providerResponses,errors}));
+ if(!quietResult.status.includes('построен')||!quietResult.distance||quietElapsedMs>16000||errors.length)throw Error('Live quiet-mode fallback failed: '+JSON.stringify({...quietResult,quietElapsedMs,providerResponses,errors}));
+ console.log('PASS: live quiet mode returns a real pedestrian route and clearly reports when mapped evidence does not justify a quiet detour.');
 }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve))}
