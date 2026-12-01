@@ -265,7 +265,7 @@ async function getFootRoute(coords,{alternatives=false}={}) {
     throw lastError||Error('HeiGIT не вернул маршрут');
   });
   providers.push(async signal=>{
-    const response=await fetch('https://valhalla1.openstreetmap.de/route',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-Client-Id':'quietwalk.github.io'},body:JSON.stringify({locations:coords.map(c=>({lon:+c[0],lat:+c[1]})),costing:'pedestrian',units:'km',language:'ru-RU',format:'osrm',shape_format:'geojson',directions_type:'instructions',...(alternatives?{alternates:2}:{})}),signal,cache:'no-store'});
+    const response=await fetch('https://valhalla1.openstreetmap.de/route',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({locations:coords.map(c=>({lon:+c[0],lat:+c[1]})),costing:'pedestrian',units:'km',language:'ru-RU',format:'osrm',shape_format:'geojson',directions_type:'instructions',...(alternatives?{alternates:2}:{})}),signal,cache:'no-store'});
     if(!response.ok)throw Error('Valhalla HTTP '+response.status+' '+response.statusText);
     const data=await response.json();if(!Array.isArray(data.routes)||!data.routes.length)throw Error('Valhalla: '+(data.error||data.status||'маршрут не найден'));
     const routes=data.routes.map(toOsrmRoute).filter(Boolean);if(!routes.length)throw Error('Valhalla вернул некорректный маршрут или маршрут за границами области');
