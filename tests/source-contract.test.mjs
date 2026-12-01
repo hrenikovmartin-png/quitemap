@@ -182,8 +182,9 @@ test('quiet place map rendering draws detailed geometry only when every vertex i
 test('quiet routing requests native ORS alternatives and preserves the base route fallback', () => {
   assert.match(source, /alternative_routes:\{target_count:3,weight_factor:1\.4,share_factor:0\.6\}/);
   assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
-  assert.match(source, /if\(candidates\.length===1\)/);
-  assert.match(source, /attempts\.push\(baseBody\)/);
+  assert.match(source, /providers\.push\(async signal/);
+  assert.match(source, /alternates:2/);
+  assert.match(source, /alternatives\?'alternatives=true&'/);
 });
 
 test('quiet-route labels only claim a quiet alternative when a different route was selected', () => {
@@ -194,8 +195,8 @@ test('quiet-route labels only claim a quiet alternative when a different route w
 });
 
 test('route provider failures report both ORS and public fallback diagnostics without exposing API keys', () => {
-  assert.match(source, /Не удалось построить пеший маршрут\. Проверьте доступность сети и сервисов маршрутизации/);
-  assert.match(source, /fallbackError\.message/);
+  assert.match(source, /Не удалось построить пеший маршрут: ни один сервис не вернул корректный маршрут/);
+  assert.match(source, /item\?\.message\|\|'ошибка сети'/);
   assert.doesNotMatch(source, /orsKey\s*\+|Authorization[^\n]*orsKey[^\n]*toast/);
 });
 
