@@ -38,6 +38,7 @@ try {
   let nextOrsDelayMs = 900;
   let forceOrsFailure = false;
   let forceValhallaFailure = false;
+  let forceFossgisFailure = false;
   await page.addInitScript(async () => {
     const legacy = await caches.open('quietwalk-shell-v2');
     await legacy.put(new Request(new URL('legacy-cache-probe', location.href)), new Response('stale'));
@@ -171,6 +172,10 @@ try {
   // Mock Overpass only after the initial boundary/shell checks; startup place loading
   // is intentionally left untouched so this integration test cannot mask boundary state.
   await page.route('https://routing.openstreetmap.de/routed-foot/**', async route => {
+    if (forceFossgisFailure) {
+      await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Error', message: 'mock FOSSGIS unavailable' }) });
+      return;
+    }
     const url = new URL(route.request().url());
     const path = url.pathname.split('/driving/')[1] || '';
     const coords = path.split(';').map(pair => pair.split(',').map(Number));
@@ -258,7 +263,12 @@ try {
 
 
   forceOrsFailure = true;
+  forceFossgisFailure = true;
   await page.route('https://valhalla1.openstreetmap.de/route', async route => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, accept, x-client-id' } });
+      return;
+    }
     if (forceValhallaFailure) {
       await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: 'mock Valhalla unavailable' }) });
       return;
@@ -320,6 +330,7 @@ try {
   console.log('PASS: quiet route is built through Valhalla when ORS is unavailable.');
 
   forceValhallaFailure = true;
+  forceFossgisFailure = false;
   await page.click('#resetBtn');
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');
