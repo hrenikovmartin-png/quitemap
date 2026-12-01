@@ -35,6 +35,7 @@ try {
   let plainOrsRequestCount = 0;
   let delayNextOrsRequest = false;
   let delayedOrsRequestStarted = false;
+  let nextOrsDelayMs = 900;
   let forceOrsFailure = false;
   let forceValhallaFailure = false;
   await page.addInitScript(async () => {
@@ -85,7 +86,7 @@ try {
     if (delayNextOrsRequest) {
       delayNextOrsRequest = false;
       delayedOrsRequestStarted = true;
-      await new Promise(resolve => setTimeout(resolve, 900));
+      await new Promise(resolve => setTimeout(resolve, nextOrsDelayMs));
     }
     if (body.alternative_routes) nativeAlternativesRequested = true;
     else plainOrsRequestCount++;
@@ -271,6 +272,28 @@ try {
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: body.alternates ? [routeData, alternative] : [routeData] }) });
   });
   await page.click('#resetBtn');
+  await page.fill('#searchInput', 'TEST_START');
+  await page.click('#searchBtn');
+  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Краснодар'), { timeout: 15000 });
+  await page.evaluate(() => window.qwUseSearch());
+  await page.fill('#searchInput', 'TEST_END');
+  await page.click('#searchBtn');
+  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Краснодар'), { timeout: 15000 });
+  await page.evaluate(() => window.qwUseSearch());
+
+  // A slow HeiGIT foot-walking response must not block a healthy pedestrian fallback.
+  forceOrsFailure = false;
+  nextOrsDelayMs = 2200;
+  delayNextOrsRequest = true;
+  const parallelStart = Date.now();
+  await page.click('#fastBtn');
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 1800 });
+  const parallelElapsed = Date.now() - parallelStart;
+  if (parallelElapsed >= 1800) throw new Error('Pedestrian fallback waited for slow HeiGIT: ' + parallelElapsed + 'ms');
+  console.log('PASS: a public pedestrian provider completes the route while HeiGIT is slow (' + parallelElapsed + 'ms).');
+  await page.click('#resetBtn');
+  forceOrsFailure = true;
+
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');
   await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Краснодар'), { timeout: 15000 });
