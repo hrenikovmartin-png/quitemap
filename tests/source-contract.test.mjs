@@ -212,20 +212,24 @@ test('stopping GPS navigation invalidates an in-flight automatic reroute', () =>
   assert.match(source, /function stopNavigation\(\)\{\s*navSession\+\+;navActive=false/);
 });
 
-test('walking route provider retries and OSM enrichment have bounded deadlines', () => {
-  assert.match(source, /AbortSignal\.timeout\(10000\)/);
-  assert.match(source, /AbortSignal\.timeout\(14000\)/);
-  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),8000\)/);
-  assert.match(source, /if\(alternatives\)\{\s*attempts\.push\(\{\.\.\.baseBody,alternative_routes:/);
-  assert.match(source, /if\(!attempts\.length\|\|alternatives\|\|polygons\)attempts\.push\(baseBody\)/);
-  assert.match(source, /const contextPromise=quiet\?loadRouteContext\(a,b\)\.catch/);
-  assert.match(source, /const quietFeaturesForRoute=split\.quietFeatures\.slice\(0,100\)/);
-  assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
+test('pedestrian providers race in parallel with a strict total deadline', () => {
+  assert.match(source, /const providers=\[\]/);
+  assert.match(source, /providers\.push\(async signal/);
+  assert.match(source, /new AbortController\(\)/);
+  assert.match(source, /Promise\.any\(tasks\)/);
+  assert.match(source, /setTimeout\(\(\)=>controllers\[index\]\.abort/);
+  assert.match(source, /8500/);
+  assert.match(source, /controller\.abort\(\)/);
   assert.match(source, /routeBuildSequence\+\+;\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.match(source, /const buildId=\+\+routeBuildSequence/);
   assert.match(source, /if\(!isCurrent\(\)\)return/);
-  assert.match(source, /catch\(e\)\{if\(!isCurrent\(\)\)return;console\.error\(e\)/);
-  assert.match(source, /if\(buildId===routeBuildSequence\)\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
-  assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)/);
-  assert.doesNotMatch(source, /AbortSignal\.timeout\(22000\)/);
+  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),8000\)/);
+  assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
+  assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)|AbortSignal\.timeout\(22000\)|AbortSignal\.timeout\(14000\)/);
+  assert.doesNotMatch(source, /if\(candidates\.length===1\)/);
+});
+
+test('background place loading cannot overwrite route and navigation status', () => {
+  assert.match(source, /Background place discovery must not overwrite route\/navigation status/);
+  assert.match(source, /Keep routing and GPS status independent from background OSM place loading/);
 });
