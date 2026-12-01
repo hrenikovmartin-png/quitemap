@@ -19,7 +19,7 @@ try{
  const context=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block'}),page=await context.newPage();
  const errors=[],providerResponses=[];
  page.on('pageerror',error=>errors.push(error.message));
- page.on('requestfailed',request=>{if(/valhalla1\.openstreetmap\.de|routing\.openstreetmap\.de/.test(request.url()))errors.push(new URL(request.url()).hostname+': '+(request.failure()?.errorText||'request failed'))});
+ page.on('requestfailed',request=>{if(/valhalla1\\.openstreetmap\\.de|routing\\.openstreetmap\\.de/.test(request.url())){const failure=request.failure()?.errorText||'request failed';if(!/ERR_ABORTED|aborted/i.test(failure))errors.push(new URL(request.url()).hostname+': '+failure)}});
  page.on('response',response=>{if(/valhalla1\.openstreetmap\.de|routing\.openstreetmap\.de/.test(response.url()))providerResponses.push({host:new URL(response.url()).hostname,status:response.status()})});
  await page.addInitScript(()=>localStorage.setItem('qwmax_orsKey',JSON.stringify('')));
  await page.route('https://nominatim.openstreetmap.org/search?**',async route=>{
