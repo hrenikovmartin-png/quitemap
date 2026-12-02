@@ -41,6 +41,8 @@ try {
   let forceFossgisFailure = false;
   let offerSimilarRoute = false;
   let returnReversedRoute = false;
+  let streetScenario = false;
+  let streetRequests = 0;
   await page.route('https://valhalla1.openstreetmap.de/**', route =>
     route.fulfill({ status: 503, json: { error: 'unavailable' } }));
   for (const host of ['maps.mail.ru','overpass.private.coffee']) {
@@ -94,12 +96,12 @@ try {
     const adygeaStart = q.includes('TEST_ADYGEA_START');
     const adygeaEnd = q.includes('TEST_ADYGEA_END');
     const item = adygeaStart
-      ? { lat: '44.609', lon: '40.1', display_name: 'TEST_ADYGEA_START, Адыгея, Россия' }
+      ? { lat: '44.978', lon: '38.968', display_name: 'TEST_ADYGEA_START, Адыгея, Россия' }
       : adygeaEnd
-        ? { lat: '44.61', lon: '40.11', display_name: 'TEST_ADYGEA_END, Адыгея, Россия' }
+        ? { lat: '44.983', lon: '38.979', display_name: 'TEST_ADYGEA_END, Адыгея, Россия' }
         : start
-          ? { lat: '45.035', lon: '38.975', display_name: 'TEST_START, Краснодар, Россия' }
-          : { lat: '45.045', lon: '38.985', display_name: 'TEST_END, Краснодар, Россия' };
+          ? { lat: '45.035', lon: streetScenario ? '38.973' : '38.975', display_name: 'TEST_START, Краснодар, Россия' }
+          : { lat: '45.045', lon: streetScenario ? '38.983' : '38.985', display_name: 'TEST_END, Краснодар, Россия' };
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([item]) });
   });
   await page.route('https://api.heigit.org/openrouteservice/**', async route => {
@@ -139,7 +141,7 @@ try {
   try {
     await page.waitForFunction(() => {
       const status = document.getElementById('mapStatus')?.textContent || '';
-      return status.includes('Область QuietWalk: Краснодарский край + Адыгея') ||
+      return status.includes('Область QuietWalk: Краснодар и окрестности') ||
         status.includes('Не удалось загрузить границу области QuietWalk') ||
         status.includes('Граница области QuietWalk не загружена');
     }, { timeout: 45000 });
@@ -153,21 +155,10 @@ try {
     const manifest = manifestResponse.ok ? await manifestResponse.json() : null;
     const shellCacheName = (await caches.keys()).filter(key => key.startsWith('quietwalk-shell-')).sort().at(-1);
     const shellCache = shellCacheName ? await caches.open(shellCacheName).catch(() => null) : null;
-    const cachedBoundary = !!(shellCache && await shellCache.match(new URL('krasnodar-krai.geojson.gz.b64', document.baseURI).href));
+    const cachedBoundary = !!(shellCache && await shellCache.match(new URL('krasnodar-service-area.geojson', document.baseURI).href));
     const status = document.getElementById('mapStatus')?.textContent || '';
-    const boundaryResponse = await fetch('krasnodar-krai.geojson.gz.b64', { cache: 'no-store' });
-    const encoded = (await boundaryResponse.text()).trim();
-    const binary = atob(encoded);
-    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
-    const decompressed = await new Response(
-      new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
-    ).json();
-    const features = decompressed.features || [decompressed];
-    const namedKrai = features.some(feature => {
-      const props = feature.properties || {};
-      const name = [props.shapeName, props.shapeNameAlt, props.NAME_1, props.name, props.NAME, props.region, props.Region, props.admin1Name].filter(Boolean).join(' ');
-      return /krasnodar|краснодар/i.test(name);
-    });
+    const boundaryResponse = await fetch('krasnodar-service-area.geojson', { cache: 'no-store' });
+    const feature = await boundaryResponse.json();
     return {
       status,
       serviceWorkerReady: swReady,
@@ -177,8 +168,7 @@ try {
       leafletLoaded: !!window.L,
       mapCreated: !!document.querySelector('#map.leaflet-container'),
       boundaryHttpOk: boundaryResponse.ok,
-      boundaryGzipOk: bytes[0] === 31 && bytes[1] === 139,
-      boundaryHasKrasnodarFeature: namedKrai,
+      boundaryPolygon: feature.geometry.type === 'Polygon' && !!document.querySelector('path.qw-service-area'),
       quietButton: !!document.getElementById('quietBtn'),
       fastButton: !!document.getElementById('fastBtn'),
       startNavigationButton: !!document.getElementById('startNavBtn'),
@@ -188,7 +178,7 @@ try {
     };
   });
 
-  for (const key of ['serviceWorkerReady', 'manifestLoaded', 'offlineBoundaryCached', 'legacyCacheRemoved', 'leafletLoaded', 'mapCreated', 'boundaryHttpOk', 'boundaryGzipOk', 'boundaryHasKrasnodarFeature', 'quietButton', 'fastButton', 'startNavigationButton', 'stopNavigationButton', 'routeHistoryTab', 'gpxImportButton']) {
+  for (const key of ['serviceWorkerReady', 'manifestLoaded', 'offlineBoundaryCached', 'legacyCacheRemoved', 'leafletLoaded', 'mapCreated', 'boundaryHttpOk', 'boundaryPolygon', 'quietButton', 'fastButton', 'startNavigationButton', 'stopNavigationButton', 'routeHistoryTab', 'gpxImportButton']) {
     if (!result[key]) throw new Error('Browser check failed: ' + key);
   }
   // Toast is transient and may disappear while the service-worker/cache checks above run.
@@ -216,7 +206,7 @@ try {
   }
   await page.locator('#clearCartoKeyBtn').evaluate(button => button.click());
   console.log('PASS: configured CARTO requests carry the key and fall back after tile failures.');
-  if (!result.status.includes('Область QuietWalk: Краснодарский край + Адыгея')) {
+  if (!result.status.includes('Область QuietWalk: Краснодар и окрестности')) {
     throw new Error('The application did not accept the Krasnodar Krai boundary: ' + result.status);
   }
   // Mock Overpass only after the initial boundary/shell checks; startup place loading
@@ -231,10 +221,17 @@ try {
     const path = url.pathname.split('/driving/')[1] || '';
     const coords = path.split(';').map(pair => pair.split(',').map(Number));
     const start = coords[0], end = coords[coords.length - 1];
+    if (coords.length === 3) {
+      streetRequests++;
+      await route.fulfill({ json: { code: 'Ok', routes: [
+        { distance: 1640, duration: 1100, geometry: { type: 'LineString', coordinates: coords }, legs: [] }
+      ] } });
+      return;
+    }
     const base = { distance: 1500, duration: 1000, geometry: { type: 'LineString', coordinates: returnReversedRoute ? [end, start] : [start, end] }, legs: [] };
     const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + (offerSimilarRoute ? 0.0001 : 0.0024)];
     const alternative = { distance: 1570, duration: 1050, geometry: { type: 'LineString', coordinates: [start, mid, end] }, legs: [] };
-    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: url.searchParams.get('alternatives') === 'true' ? [base, alternative] : [base] }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: !streetScenario && url.searchParams.get('alternatives') === 'true' ? [base, alternative] : [base] }) });
   });
   let corridorRequests = 0;
   let incompleteOverpassResponses = 0;
@@ -248,11 +245,28 @@ try {
     if (!query.includes('(around:1200,')) return route.fulfill({ json: { elements: [] } });
     corridorRequests++;
     await new Promise(resolve => setTimeout(resolve, 120));
-    await route.fulfill({ json: { elements: [{
+    const elements = [{
       type: 'way', id: 9002, tags: { highway: 'primary' },
-      geometry: [{ lat: 45.0398, lon: 38.9798 }, { lat: 45.0402, lon: 38.9802 }]
-    }] } });
+      geometry: streetScenario
+        ? [{ lat: 45.038, lon: 38.976 }, { lat: 45.042, lon: 38.980 }]
+        : [{ lat: 45.0398, lon: 38.9798 }, { lat: 45.0402, lon: 38.9802 }]
+    }];
+    if (streetScenario) elements.push({
+      type: 'way', id: 9003, tags: { highway: 'living_street', name: 'Тестовый тихий переулок' },
+      geometry: [{ lat: 45.0414, lon: 38.9774 }, { lat: 45.043, lon: 38.979 }]
+    });
+    await route.fulfill({ json: { elements } });
   });
+  async function selectTestPoints() {
+    await page.click('#resetBtn');
+    for (const point of ['TEST_START', 'TEST_END']) {
+      await page.fill('#searchInput', point);
+      await page.click('#searchBtn');
+      await page.waitForFunction(value => document.querySelector('.leaflet-popup-content')?.textContent.includes(value),
+        point, { timeout: 10000 });
+      await page.evaluate(() => window.qwUseSearch());
+    }
+  }
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');
   await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Краснодар'), { timeout: 15000 });
@@ -430,6 +444,7 @@ try {
   console.log('PASS: FOSSGIS remains usable when both ORS and Valhalla are unavailable.');
 
   for (const provider of ['HeiGIT', 'Valhalla', 'FOSSGIS']) {
+    await selectTestPoints();
     rejectAlternativesFor = provider;
     forceOrsFailure = provider !== 'HeiGIT';
     forceValhallaFailure = provider !== 'Valhalla';
@@ -437,7 +452,7 @@ try {
     optionAttempts = [];
     await page.click('#quietBtn');
     await page.waitForFunction(name =>
-      document.querySelector('#mapStatus').textContent.includes('тихий обход не найден') &&
+      document.querySelector('#mapStatus').textContent.includes('более тихий вариант не подтверждён') &&
       document.querySelector('#routeDesc').textContent.includes(name) &&
       !document.querySelector('#quietBtn').disabled, provider, { timeout: 14000 });
     if (String(optionAttempts) !== 'true,false' || !await page.locator('path.qw-route').count()) {
@@ -450,11 +465,30 @@ try {
   offerSimilarRoute = true;
   await page.click('#quietBtn');
   await page.waitForFunction(() => document.getElementById('routeDesc')?.textContent.includes('почти совпадают'));
-  if (!(await page.locator('#routeTitle').textContent()).includes('Кратчайший пеший маршрут')) {
+  if (!(await page.locator('#routeTitle').textContent()).includes('Пеший маршрут')) {
     throw new Error('A near-duplicate route was presented as a quiet detour.');
   }
   offerSimilarRoute = false;
   console.log('PASS: a near-duplicate alternative shows a durable overlap warning.');
+
+  streetScenario = true;
+  await selectTestPoints();
+  await page.click('#fastBtn');
+  await page.waitForFunction(() => document.getElementById('mapStatus')?.textContent === 'Пеший маршрут построен');
+  forceFossgisFailure = true;
+  await page.click('#quietBtn');
+  await page.waitForFunction(() => document.getElementById('mapStatus')?.textContent.startsWith('Пеший маршрут сохранён'),
+    null, { timeout: 14000 });
+  if (!await page.locator('path.qw-route').count()) throw new Error('The previous walking route was lost');
+  forceFossgisFailure = false;
+  await page.click('#quietBtn');
+  await page.waitForFunction(() => document.getElementById('mapStatus')?.textContent === 'Тихий маршрут построен',
+    null, { timeout: 14000 });
+  if (!streetRequests || !(await page.locator('#routeDesc').textContent()).includes('Тестовый тихий переулок')) {
+    throw new Error('Quiet mode did not build a route via the mapped quiet street');
+  }
+  streetScenario = false;
+  console.log('PASS: walking route survives total provider failure and a subsequent quiet route uses a mapped street.');
 
   returnReversedRoute = true;
   await page.click('#fastBtn');
@@ -484,7 +518,7 @@ try {
   const validGpx = '<?xml version="1.0"?><gpx version="1.1" creator="QuietWalk" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="45.04" lon="38.976"/><trkpt lat="45.041" lon="38.977"/></trkseg></trk></gpx>';
   await page.setInputFiles('#gpxInput', { name: 'quietwalk-valid.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(validGpx) });
   await page.waitForFunction(() => document.getElementById('routeTitle')?.textContent.includes('Импортированный GPX-маршрут'), { timeout: 15000 });
-  const adygeaGpx = '<?xml version="1.0"?><gpx version="1.1" creator="QuietWalk" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="44.609" lon="40.1"/><trkpt lat="44.61" lon="40.11"/></trkseg></trk></gpx>';
+  const adygeaGpx = '<?xml version="1.0"?><gpx version="1.1" creator="QuietWalk" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="44.978" lon="38.968"/><trkpt lat="44.983" lon="38.979"/></trkseg></trk></gpx>';
   await page.setInputFiles('#gpxInput', { name: 'quietwalk-adygea.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(adygeaGpx) });
   await page.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes('GPX загружен') && (document.getElementById('toast')?.textContent || '').includes('области QuietWalk'), { timeout: 15000 });
   if (!(await page.locator('#routeTitle').textContent()).includes('Импортированный GPX-маршрут')) throw new Error('Adygea route was not accepted by the QuietWalk service area');
@@ -543,7 +577,7 @@ try {
   mobilePage.on('pageerror', error => errors.push('mobile pageerror: ' + error.message));
   const mobileResponse = await mobilePage.goto('http://127.0.0.1:4173/index.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
   if (!mobileResponse?.ok()) throw new Error('Mobile page did not load successfully');
-  await mobilePage.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Область QuietWalk: Краснодарский край + Адыгея'), { timeout: 45000 });
+  await mobilePage.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Область QuietWalk: Краснодар и окрестности'), { timeout: 45000 });
   const mobileLayout = await mobilePage.evaluate(() => ({
     mapHeight: document.querySelector('.mapwrap')?.getBoundingClientRect().height || 0,
     viewportWidth: window.innerWidth,

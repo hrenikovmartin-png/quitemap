@@ -8,14 +8,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = await readFile(resolve(root, 'index.html'), 'utf8');
 
 test('regional boundary is loaded from the bundled local asset', () => {
-  assert.match(source, /krasnodar-krai\.geojson\.gz\.b64/);
-  assert.match(source, /if\(!gj\)\s*\{\s*throw Error\(/);
-  assert.match(source, /kraiGeometry=null;kraiGeometries=\[\];kraiBoundarySegments=\[\]/);
+  assert.match(source, /krasnodar-service-area\.geojson/);
+  assert.match(source, /createServiceArea\(feature\)/);
 });
 
 test('point checks fail closed until the exact geometry is available', () => {
-  assert.match(source, /function inKrasnodarKrai\(lat,lon\)\{if\(!Number\.isFinite\(lat\)\|\|!Number\.isFinite\(lon\)[\s\S]{0,260}!kraiGeometry\)return false/);
-  assert.match(source, /const KRAI_BOUNDS=\{south:43\.30,north:47\.90,west:36\.50,east:41\.90\}/);
+  assert.match(source, /return serviceArea\?\.contains\(lat,lon\)\?\?false/);
+  assert.match(source, /return serviceArea\?\.containsLine\(route\?\.geometry\?\.coordinates\)\?\?false/);
 });
 
 test('every router response and final selected route is checked against the region', () => {
@@ -77,11 +76,10 @@ test('GPX import is size-limited and rejects any route outside the regional boun
 });
 
 
-test('Adygea is included in the QuietWalk service area without an internal map cutout', () => {
-  assert.match(source, /coordinates:\[g\.coordinates\[0\]\]/);
-  assert.match(source, /kraiGeometries=matches\.map\(x=>\{const g=x\.geometry/);
+test('the local service area is drawn without an internal map cutout', () => {
+  assert.match(source, /L\.geoJSON\(feature,\{style:\{className:'qw-service-area'/);
   assert.doesNotMatch(source, /maskInteriorHoles|kraiMaskPane|kraiMaskLayer/);
-  assert.match(source, /Краснодарский край \+ Адыгея/);
+  assert.match(source, /Краснодар, окрестности и прилегающую часть Адыгеи/);
   assert.match(source, /inKrasnodarKrai\(lat,lon\)/);
 });
 
@@ -104,13 +102,13 @@ test('the map remains fully tiled outside the highlighted QuietWalk service area
 
 test('Stage 4.3.2 accumulates OSM place evidence across bounded regional cells', () => {
   assert.match(source, /from '\.\/src\/data\/place-cache\.mjs'/);
-  assert.match(source, /async function loadPlaces\(\)\{\s*if\(!kraiGeometry\)return;/);
+  assert.match(source, /async function loadPlaces\(\)\{\s*if\(!serviceArea\)return;/);
   assert.match(source, /getPlaceCell\(center\.lat,center\.lng,KRAI_BOUNDS\)/);
   assert.match(source, /buildOverpassPlacesQuery\(cell\.bounds\)/);
   assert.match(source, /normalizeOSMFeatures\(data\.elements,inKrasnodarKrai\)/);
-  assert.match(source, /mergePlaceCells\(cache,cell\.key,normalized\.slice\(0,180\)\)/);
+  assert.match(source, /mergePlaceCells\(store\.get\('osmPlacesKrasnodarCacheV2',cache\),cell\.key,normalized\.slice\(0,180\)\)/);
   assert.match(source, /readPlaceCells\(nextCache\)/);
-  assert.match(source, /osmPlacesRegionalCacheV1/);
+  assert.match(source, /osmPlacesKrasnodarCacheV2/);
   assert.match(source, /slice\(0,1200\)/);
 });
 
@@ -125,7 +123,7 @@ test('automatic noise features share the OSM classifier and preserve road/rail m
 
 test('quiet route loads corridor OSM evidence and scores both noise and quiet infrastructure', () => {
   assert.match(source, /buildOverpassRouteQuery/);
-  assert.match(source, /async function loadRouteContext\(start,end\)/);
+  assert.match(source, /async function loadRouteContext\(line\)/);
   assert.match(source, /normalizeOSMFeatures\(data\.elements,inKrasnodarKrai\)/);
   assert.match(source, /computeRoutePreference\(/);
   assert.match(source, /computeRouteQuietFeatureBonus\(/);
@@ -163,7 +161,7 @@ test('Overpass mirrors share one strict total deadline, including short caller b
 });
 
 test('quiet-route OSM enrichment has a short wait budget and safely falls back to available evidence', () => {
-  assert.match(source, /new Promise\(resolve=>\{contextTimer=setTimeout\(\(\)=>resolve\(\{__timeout:true\}\),2200\)\}\)/);
+  assert.match(source, /new Promise\(resolve=>\{contextTimer=setTimeout\(\(\)=>resolve\(\{__timeout:true\}\),4200\)\}\)/);
   assert.match(source, /clearTimeout\(contextTimer\)/);
   assert.match(source, /OSM_CONTEXT_TIMEOUT/);
   assert.match(source, /Данные OSM ещё загружаются/);
@@ -191,7 +189,7 @@ test('quiet place map rendering draws detailed geometry only when every vertex i
 
 test('quiet routing requests native ORS alternatives and preserves the base route fallback', () => {
   assert.match(source, /alternative_routes:\{target_count:3,weight_factor:1\.4,share_factor:0\.6\}/);
-  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
+  assert.match(source, /base=base\?\?route/);
   assert.match(source, /addWalkingProvider\(async \(alternatives,signal\)/);
   assert.match(source, /alternates:2/);
   assert.match(source, /alternatives\?'alternatives=true&'/);
@@ -212,8 +210,9 @@ test('route provider failures report both ORS and public fallback diagnostics wi
 
 
 test('quiet-route detour limits keep the direct-distance value in scope with or without provider alternatives', () => {
-  assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\];\s*const directM=haversine\(start,finish\)/);
-  assert.match(source, /const high=Number\(\$\('sensitivity'\)\.value\)===3;const maxDetour=directM/);
+  assert.match(source, /const directM=haversine\(start,finish\)/);
+  assert.match(source, /const maxDetour=directM/);
+  assert.match(source, /if\(candidate\.distance-base\.distance>maxExtra\)continue/);
 });
 
 
@@ -234,7 +233,7 @@ test('pedestrian providers race in parallel with a strict total deadline', () =>
   assert.match(source, /routeBuildSequence\+\+;\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.match(source, /const buildId=\+\+routeBuildSequence/);
   assert.match(source, /if\(!isCurrent\(\)\)return/);
-  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds,\{timeoutSeconds:7,endpoints\}\),8000\)/);
+  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds,\{timeoutSeconds:7,endpoints:routeShape\}\),8000\)/);
   assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)|AbortSignal\.timeout\(22000\)|AbortSignal\.timeout\(14000\)/);
   assert.doesNotMatch(source, /if\(candidates\.length===1\)/);

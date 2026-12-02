@@ -176,8 +176,9 @@ export function computeRoutePreference(coords, noiseSources, quietFeatures, dist
   const samples = sampleRoute(coords, 48, 35);
   if (!samples.length || !Array.isArray(noiseSources) || typeof distanceToFeature !== 'function') return null;
   const noisePenalty = 100 * averageNoiseExposure(samples, noiseSources, distanceToFeature, sensitivity);
-  const quietBonus = computeRouteQuietFeatureBonus(coords, quietFeatures, distanceToFeature, sensitivity);
-  if (quietBonus === null) return null;
+  if (!Array.isArray(quietFeatures)) return null;
+  const quietBonus = samples.reduce((sum, sample) =>
+    sum + computeRouteQuietFeatureBonus([sample], quietFeatures, distanceToFeature, sensitivity), 0) / samples.length;
   return {
     noisePenalty,
     quietBonus,

@@ -41,7 +41,7 @@ try {
   if (!response?.ok()) throw new Error('Production page HTTP status: ' + (response?.status() ?? 'no response'));
   await page.waitForFunction(() => {
     const status = document.getElementById('mapStatus')?.textContent || '';
-    return status.includes('Область QuietWalk: Краснодарский край + Адыгея') ||
+    return status.includes('Область QuietWalk: Краснодар и окрестности') ||
       status.includes('локальный файл границы') || status.includes('не удалось загрузить');
   }, { timeout: 60000 });
   const startup = await page.evaluate(() => ({
@@ -88,7 +88,7 @@ try {
   await page.waitForFunction(() => {
     const status = document.getElementById('mapStatus')?.textContent || '';
     return status.includes('Тихий маршрут построен') ||
-      status.includes('Построен кратчайший пеший маршрут — тихий обход не найден') ||
+      status.includes('Пеший маршрут сохранён · более тихий вариант не подтверждён') ||
       status.includes('Не удалось построить маршрут');
   }, { timeout: 30000 });
   const quiet = await page.evaluate(() => ({

@@ -79,7 +79,7 @@ function classifyTags(tags = {}) {
   }
 
   const speed = String(tags.maxspeed || '').match(/^\s*(\d+(?:\.\d+)?)\s*(?:km\/h|kmh)?\s*$/i);
-  if (speed && Number(speed[1]) <= 30 && highway) {
+  if (speed && Number(speed[1]) > 0 && Number(speed[1]) <= 30 && highway) {
     return { kind: 'quiet-feature', category: 'low-speed-street', label: 'Улица с ограничением скорости до 30 км/ч', confidence: 'low', weight: 0 };
   }
   return null;
@@ -121,7 +121,7 @@ export function buildOverpassRouteQuery(bounds, { timeoutSeconds = 20, endpoints
   }
   const timeout = Math.max(5, Math.min(60, Math.floor(Number(timeoutSeconds) || 20)));
   const bbox = [south, west, north, east].join(',');
-  const corridor = Array.isArray(endpoints) && endpoints.length === 2 &&
+  const corridor = Array.isArray(endpoints) && endpoints.length >= 2 && endpoints.length <= 24 &&
     endpoints.every(point => Array.isArray(point) && point.length === 2 && validPoint(point[1], point[0]))
     ? `(around:1200,${endpoints.map(([lon, lat]) => [lat, lon].join(',')).join(',')})`
     : '';

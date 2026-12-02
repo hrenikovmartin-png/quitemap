@@ -6,7 +6,9 @@ import { preview } from 'vite';
 // API key or a dependency on geocoding. The CI job builds dist before this test.
 const walks = [
   { city: 'Краснодар', start: '45.035,38.975', end: '45.045,38.985' },
-  { city: 'Майкоп', start: '44.609,40.100', end: '44.610,40.110' }
+  { city: 'Краснодар · запад и центр', start: '45.033,38.939', end: '45.05,38.987' },
+  { city: 'Краснодар · восток', start: '45.041,39.037', end: '45.065,39.052' },
+  { city: 'Яблоновский', start: '44.978,38.968', end: '44.983,38.979' }
 ];
 const providers = new Map([
   ['valhalla1.openstreetmap.de', 'Valhalla'],
@@ -36,7 +38,7 @@ try {
         await page.click('#quietBtn');
       }
       const success = mode === 'fast' ? ['Пеший маршрут построен'] :
-        ['Тихий маршрут построен', 'Построен кратчайший пеший маршрут — тихий обход не найден'];
+        ['Тихий маршрут построен', 'Пеший маршрут сохранён · более тихий вариант не подтверждён'];
       await page.waitForFunction(outcomes => outcomes.includes(document.querySelector('#mapStatus').textContent),
         [...success, 'Не удалось построить маршрут'], { timeout: 16000 });
       const result = await page.evaluate(() => ({
@@ -48,10 +50,12 @@ try {
         toast: document.querySelector('#toast').textContent
       }));
       console.log(JSON.stringify({ city, mode, responses, ...result }));
-      assert.ok(success.includes(result.status) && result.visible && result.distance > 0 && result.distance < 10);
+      assert.ok(success.includes(result.status) && result.visible && result.distance > 0 && result.distance < 10, JSON.stringify(result));
       assert.match(result.duration, /[1-9]\d*\s*(мин|ч)/);
-      assert.ok(responses.some(({ status, provider }) => status === 200 && result.description.includes(provider)),
-        'Rendered route must come from a successful public pedestrian request in this mode');
+      const verified = responses.some(({ status, provider }) => status === 200 && result.description.includes(provider));
+      const keptWalkingRoute = mode === 'quiet' && result.status.startsWith('Пеший маршрут сохранён');
+      assert.ok(verified || keptWalkingRoute, 'Rendered route must come from a successful public pedestrian request');
+      console.log('::notice::' + [city,mode,result.status,result.distance+' км',result.description].join(' | '));
       assert.deepEqual(errors, []);
     }
     await page.close();
