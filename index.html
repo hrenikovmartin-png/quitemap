@@ -810,7 +810,7 @@ async function buildRoute(quiet,guard=null,routePoints=points){
  const detourDeadline=Date.now()+17500;
  try{
   const a=routePoints[0],b=routePoints[1],start=[a.lng,a.lat],finish=[b.lng,b.lat];
-  let chosen,detour=0,similarAlternative=false,localWays=[];
+  let chosen,detour=0,similarAlternative=false,localWays=[],fallbackReason='';
   const previous=quiet?getMatchingBaseline(start,finish):null;
   let base=previous,native=[];
   const loadContext=route=>loadRouteContext(route.geometry.coordinates).catch(error=>({__error:error}));
@@ -842,6 +842,7 @@ async function buildRoute(quiet,guard=null,routePoints=points){
     if(!context.quietFeatures.length&&!context.noiseSources.length)toast('В коридоре маршрута не найдены подходящие объекты OSM; используем доступные отметки и эвристику.');
    }catch(error){
     traceQuietRoute('data-failed',{reason:error?.code||'unavailable'});
+    fallbackReason='Не удалось вовремя получить данные о дорожках и шуме для этого маршрута.';
     routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne(base.geometry.coordinates,feature)<500);
     autoReports=[];
     drawReports();
@@ -858,15 +859,17 @@ async function buildRoute(quiet,guard=null,routePoints=points){
    const maxExtra=Math.min(high?1500:1000,base.distance*(maxDetour-1));
    const compactBase=simplifyNoiseGeometry(base.geometry.coordinates,120,8);
    const distinct=[];
-   const compactDistinct=[];
+   const seenGeometry=new Set();
+   let overBudget=0;
    const addCandidates=candidates=>{
     for(const candidate of candidates){
-     if(candidate.distance-base.distance>maxExtra)continue;
+     if(candidate.distance-base.distance>maxExtra){overBudget++;continue}
      const geometry=simplifyNoiseGeometry(candidate.geometry.coordinates,120,8);
      if(routesNearlyCoincide(compactBase,geometry)){similarAlternative=true;continue}
-     if(compactDistinct.some(other=>routesNearlyCoincide(other,geometry)))continue;
+     const key=JSON.stringify(geometry);
+     if(seenGeometry.has(key))continue;
+     seenGeometry.add(key);
      distinct.push(candidate);
-     compactDistinct.push(geometry);
     }
    };
    const routeEvidence=route=>{
@@ -898,6 +901,12 @@ async function buildRoute(quiet,guard=null,routePoints=points){
     addCandidates(fallback);
     chosen=chooseQuietRouteCandidate(base,distinct,preference,3);
    }
+   if(chosen===base&&!fallbackReason){
+    if(distinct.length)fallbackReason='Ни один из найденных обходов не показал заметного преимущества по данным OpenStreetMap.';
+    else if(overBudget)fallbackReason='Найденные обходы превышают допустимую прибавку к пешему маршруту.';
+    else if(similarAlternative)fallbackReason='Предложенные варианты почти совпадают с обычным пешим маршрутом. Подтверждённого более тихого обхода не найдено.';
+    else fallbackReason='Не удалось получить отдельный пешеходный обход.';
+   }
    detour=Math.max(0,(chosen.distance/base.distance-1)*100);
   }
   const quietSelected=quiet&&chosen!==base;
@@ -915,9 +924,7 @@ async function buildRoute(quiet,guard=null,routePoints=points){
   $('routeCard').style.display='block';
   $('routeTitle').textContent=quietSelected?'Тихий маршрут':'Пеший маршрут';
   const providerLabel=chosen.provider==='HeiGIT'?'HeiGIT / OpenRouteService':(chosen.provider||'публичный пешеходный сервис');
-  const fallbackMessage=similarAlternative
-   ?'Предложенные варианты почти совпадают с обычным пешим маршрутом. Подтверждённого более тихого обхода не найдено.'
-   :'Обычный маршрут остаётся на карте. По данным OpenStreetMap более тихий вариант в допустимых пределах не подтверждён.';
+  const fallbackMessage='Обычный маршрут остаётся на карте. '+fallbackReason;
   const street=typeof chosen.viaQuietStreet==='string'?' Через «'+chosen.viaQuietStreet+'».':
     chosen.viaQuietStreet?' Маршрут проходит вдоль выбранного участка из OpenStreetMap.':'';
   $('routeDesc').textContent=(quietSelected?routeNoiseExplanation(base,chosen)+street:quiet?fallbackMessage:'Пеший маршрут.')+' Маршрутизатор: '+providerLabel+'.';

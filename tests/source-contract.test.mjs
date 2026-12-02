@@ -213,7 +213,7 @@ test('route provider failures report both ORS and public fallback diagnostics wi
 test('quiet-route detour limits keep the direct-distance value in scope with or without provider alternatives', () => {
   assert.match(source, /const directM=haversine\(start,finish\)/);
   assert.match(source, /const maxDetour=directM/);
-  assert.match(source, /if\(candidate\.distance-base\.distance>maxExtra\)continue/);
+  assert.match(source, /if\(candidate\.distance-base\.distance>maxExtra\)\{overBudget\+\+;continue\}/);
 });
 
 
