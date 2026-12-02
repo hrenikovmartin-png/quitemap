@@ -149,7 +149,9 @@ test('all selected route candidates remain subject to the existing exact regiona
 
 test('failed route-corridor lookup cannot reuse stale automatic noise features from another route', () => {
   assert.match(source, /routeQuietFeatures=quietFeatures\.filter\(feature=>minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)<500\)/);
-  assert.match(source, /autoReports=\[\];\s*drawReports\(\);\s*toast\('Данные OSM для этого коридора недоступны/);
+  assert.match(source, /autoReports=\[\];\s*drawReports\(\)/);
+  assert.match(source, /error\?\.code==='OSM_CONTEXT_TIMEOUT'/);
+  assert.match(source, /Данные OSM для этого коридора недоступны/);
 });
 
 
