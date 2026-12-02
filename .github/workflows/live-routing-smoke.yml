@@ -33,11 +33,3 @@ jobs:
         run: npm run build
       - name: Test real pedestrian providers through browser CORS
         run: node tests/live-routing-smoke.mjs
-      - name: Generate the central Krasnodar pilot data
-        if: github.ref_name == 'fix/exact-quiet-route'
-        run: node scripts/generate-central-routing-data.mjs
-      - uses: actions/upload-artifact@v4
-        if: github.ref_name == 'fix/exact-quiet-route'
-        with:
-          name: krasnodar-central-routing
-          path: public/data/krasnodar-central-routing.json

@@ -9,6 +9,7 @@ import { routesNearlyCoincide } from '../src/routing/quiet-score.mjs';
 const walks = [
   { city: 'Краснодар · повтор со второго скриншота', start: '45.02547,38.97908', end: '45.04169,38.98293', debug: true },
   { city: 'Краснодар · те же точки без Valhalla', start: '45.02547,38.97908', end: '45.04169,38.98293', debug: true, fossgisOnly: true },
+  { city: 'Краснодар · холодный запуск без Overpass и Valhalla', start: '45.02547,38.97908', end: '45.04169,38.98293', debug: true, fossgisOnly: true, blockOverpass: true },
   { city: 'Краснодар · маршрут со скриншота', start: '45.02528,38.97889', end: '45.04123,38.98348' },
   { city: 'Краснодар', start: '45.035,38.975', end: '45.045,38.985' },
   { city: 'Краснодар · запад и центр', start: '45.033,38.939', end: '45.05,38.987' },
@@ -23,9 +24,10 @@ const server = await preview({ preview: { host: '127.0.0.1', port: 4174, strictP
 let browser;
 try {
   browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-  for (const { city, start, end, debug, fossgisOnly } of walks) {
+  for (const { city, start, end, debug, fossgisOnly, blockOverpass } of walks) {
     const page = await browser.newPage({ serviceWorkers: 'block' });
     if (fossgisOnly) await page.route('https://valhalla1.openstreetmap.de/**', route => route.abort());
+    if (blockOverpass) await page.route(/https:\/\/(?:overpass-api\.de|overpass\.private\.coffee|ovp\.dresel\.systems|maps\.mail\.ru)\//, route => route.abort());
     const errors = [];
     const responses = [];
     const routingTrace = [];
@@ -68,6 +70,10 @@ try {
       const verified = responses.some(({ status, provider }) => status === 200 && result.description.includes(provider));
       const keptWalkingRoute = mode === 'quiet' && result.status.startsWith('Пеший маршрут сохранён');
       assert.ok(verified || keptWalkingRoute, 'Rendered route must come from a successful public pedestrian request');
+      if (mode === 'quiet' && blockOverpass) {
+        assert.match(result.description, /из локальной копии OpenStreetMap/);
+        assert.equal(result.status, 'Тихий маршрут построен');
+      }
       const [download] = await Promise.all([
         page.waitForEvent('download'),
         page.click('#downloadGeoBtn')
