@@ -31,3 +31,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Test the actual published GitHub Pages site
         run: node tests/production-site-smoke.mjs
+      - name: Verify the reported route without Overpass or Valhalla
+        env:
+          QUIETWALK_URL: https://hrenikovmartin-png.github.io/quitemap/
+        run: node tests/live-routing-smoke.mjs

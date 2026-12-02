@@ -6,6 +6,7 @@ import { routesNearlyCoincide } from '../src/routing/quiet-score.mjs';
 
 // Use shared route links to test actual public pedestrian providers without an
 // API key or a dependency on geocoding. The CI job builds dist before this test.
+const publishedUrl = process.env.QUIETWALK_URL;
 const walks = [
   { city: 'Краснодар · повтор со второго скриншота', start: '45.02547,38.97908', end: '45.04169,38.98293', debug: true },
   { city: 'Краснодар · те же точки без Valhalla', start: '45.02547,38.97908', end: '45.04169,38.98293', debug: true, fossgisOnly: true },
@@ -15,12 +16,13 @@ const walks = [
   { city: 'Краснодар · запад и центр', start: '45.033,38.939', end: '45.05,38.987' },
   { city: 'Краснодар · восток', start: '45.041,39.037', end: '45.065,39.052' },
   { city: 'Яблоновский', start: '44.978,38.968', end: '44.983,38.979' }
-];
+].filter(walk => !publishedUrl || walk.blockOverpass);
 const providers = new Map([
   ['valhalla1.openstreetmap.de', 'Valhalla'],
   ['routing.openstreetmap.de', 'FOSSGIS']
 ]);
-const server = await preview({ preview: { host: '127.0.0.1', port: 4174, strictPort: true } });
+const server = publishedUrl ? null : await preview({ preview: { host: '127.0.0.1', port: 4174, strictPort: true } });
+const site = publishedUrl ?? server.resolvedUrls.local[0];
 let browser;
 try {
   browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
@@ -45,7 +47,9 @@ try {
       if (mode === 'fast') {
         const query = new URLSearchParams({ start, end, mode });
         if (debug) query.set('debugRouting','1');
-        const response = await page.goto(server.resolvedUrls.local[0] + '?' + query, { waitUntil: 'domcontentloaded' });
+        const url = new URL(site);
+        for (const [key, value] of query) url.searchParams.set(key, value);
+        const response = await page.goto(url.href, { waitUntil: 'domcontentloaded' });
         assert.ok(response?.ok(), 'QuietWalk page failed to load');
         await page.waitForFunction(() => document.querySelector('#endLabel').textContent.includes(','));
       } else {
@@ -92,5 +96,5 @@ try {
   }
 } finally {
   if (browser) await browser.close();
-  await new Promise(resolve => server.httpServer.close(resolve));
+  if (server) await new Promise(resolve => server.httpServer.close(resolve));
 }
