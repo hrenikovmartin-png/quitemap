@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createServiceArea } from '../src/navigation/service-area.mjs';
-import { chooseQuietWaypoints } from '../src/routing/quiet-waypoints.mjs';
-import { buildOverpassRouteQuery } from '../src/data/osm-features.mjs';
+import { chooseQuietCorridors, followsQuietCorridor } from '../src/routing/quiet-corridors.mjs';
+import { buildOverpassRouteQuery, normalizeOSMFeatures, splitOSMFeatures } from '../src/data/osm-features.mjs';
 
 const area = createServiceArea(JSON.parse(await readFile(new URL('../krasnodar-service-area.geojson', import.meta.url), 'utf8')));
 for (const [name, lat, lon, inside] of [
@@ -47,14 +47,42 @@ const footProhibited = way(path.geometry, { foot: 'no' });
 const cyclingOnly = way(path.geometry, { highway: 'cycleway' });
 const park = way(calm.geometry, { highway: undefined, leisure: 'park' });
 
-test('waypoints are a bounded, separated set on real public ways', () => {
-  const points = chooseQuietWaypoints(base, [calm, path, closed, footProhibited, cyclingOnly, park], 600, area.contains);
-  assert.equal(points.length, 2);
-  assert.ok(points.every(x => [calm,path].includes(x.feature) && [45.0365,45.0335].includes(x.point[1])));
+test('corridors are a bounded, separated set of traversable segments', () => {
+  const corridors = chooseQuietCorridors(base, [calm, path, closed, footProhibited, cyclingOnly, park], 600, area.contains);
+  assert.equal(corridors.length, 2);
+  for (const { feature, entry, exit } of corridors) {
+    assert.ok([calm,path].includes(feature));
+    assert.equal(entry[1], exit[1]);
+    assert.ok(exit[0] - entry[0] > 0.001);
+  }
 });
 
-test('no waypoint is invented when the only mapped places are closed or off route', () => {
-  assert.deepEqual(chooseQuietWaypoints(base, [closed, footProhibited, cyclingOnly, park], 600, area.contains), []);
-  assert.deepEqual(chooseQuietWaypoints(base, [calm, path], 600, () => false), []);
-  assert.deepEqual(chooseQuietWaypoints(base, [calm, path], 10, area.contains), []);
+test('closed, incompatible or over-budget ways are excluded', () => {
+  assert.deepEqual(chooseQuietCorridors(base, [closed, footProhibited, cyclingOnly, park], 600, area.contains), []);
+  assert.deepEqual(chooseQuietCorridors(base, [calm, path], 600, () => false), []);
+  assert.deepEqual(chooseQuietCorridors(base, [calm, path], 10, area.contains), []);
+  const wrongWay = way(calm.geometry, { 'oneway:foot': '-1' });
+  assert.deepEqual(chooseQuietCorridors(base, [wrongWay], 600, area.contains), []);
+  assert.ok(chooseQuietCorridors([...base].reverse(), [wrongWay], 600, area.contains).length);
+});
+
+test('an unnamed residential road may supply a corridor but gives no quietness bonus', () => {
+  const query = buildOverpassRouteQuery(area.bounds, { endpoints: base, includeLocalWays: true });
+  assert.ok(query.includes('way[highway~"^(residential|unclassified)$"]'));
+  assert.ok(query.includes('(around:380,'));
+  const elements = [{type:'way',id:10,tags:{highway:'residential'},geometry:calm.geometry.map(([lon,lat])=>({lon,lat}))}];
+  assert.deepEqual(normalizeOSMFeatures(elements,area.contains),[]);
+  const features = normalizeOSMFeatures(elements,area.contains,{ includeLocalWays:true });
+  assert.equal(features[0].kind,'local-walk');
+  assert.deepEqual(splitOSMFeatures(features),{ quietFeatures:[],noiseFeatures:[] });
+  assert.ok(chooseQuietCorridors(base,features,600,area.contains).length);
+});
+
+test('a provider must follow the mapped segment from the entry towards the exit', () => {
+  const corridor = { path: [[38.97,45.035],[38.972,45.036],[38.974,45.035]] };
+  const [entry,middle,exit] = corridor.path;
+  assert.ok(followsQuietCorridor([base[0],entry,middle,exit,base[1]],corridor));
+  assert.equal(followsQuietCorridor([base[0],entry,exit,base[1]],corridor),false);
+  assert.equal(followsQuietCorridor([base[0],exit,middle,entry,base[1]],corridor),false);
+  assert.equal(followsQuietCorridor([base[0],entry,middle,entry,exit,base[1]],corridor),false);
 });

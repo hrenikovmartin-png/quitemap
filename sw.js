@@ -1,9 +1,11 @@
 const CACHE_PREFIX='quietwalk-shell-';
-const CACHE_NAME=CACHE_PREFIX+'v14';
+const CACHE_NAME=CACHE_PREFIX+'v15';
 const BASE=self.registration.scope;
 const SHELL=[
   new URL('index.html',BASE).href,
   new URL('krasnodar-service-area.geojson',BASE).href,
+  new URL('data/quiet-places-krd-adygea.json',BASE).href,
+  new URL('public/data/quiet-places-krd-adygea.json',BASE).href,
   new URL('manifest.webmanifest',BASE).href,
   new URL('quietwalk.svg',BASE).href
 ];

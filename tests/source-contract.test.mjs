@@ -133,7 +133,8 @@ test('quiet route loads corridor OSM evidence and scores both noise and quiet in
 
 test('route-context cache is bounded and quiet-feature geometries outside the region are discarded', () => {
   assert.match(source, /expiresAt:Date\.now\(\)\+2\*60\*60\*1000/);
-  assert.match(source, /features:normalized\.slice\(0,240\)/);
+  assert.match(source, /ranked\.quietFeatures\.slice\(0,100\),\.\.\.ranked\.noiseFeatures\.slice\(0,140\),\.\.\.localWays/);
+  assert.match(source, /feature\.kind==='local-walk'&&feature\.geometry\)\.slice\(0,120\)/);
   assert.match(source, /feature\.geometry\.every\(point=>inKrasnodarKrai\(point\[1\],point\[0\]\)\)/);
   assert.match(source, /const quietFeaturesForRoute=split\.quietFeatures\.slice\(0,100\)/);
   assert.match(source, /const noiseSourcesForRoute=split\.noiseFeatures\.slice\(0,140\)/);
@@ -233,7 +234,7 @@ test('pedestrian providers race in parallel with a strict total deadline', () =>
   assert.match(source, /routeBuildSequence\+\+;\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.match(source, /const buildId=\+\+routeBuildSequence/);
   assert.match(source, /if\(!isCurrent\(\)\)return/);
-  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds,\{timeoutSeconds:7,endpoints:routeShape\}\),8000\)/);
+  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds,\{timeoutSeconds:7,endpoints:routeShape,includeLocalWays:true\}\),8000\)/);
   assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)|AbortSignal\.timeout\(22000\)|AbortSignal\.timeout\(14000\)/);
   assert.doesNotMatch(source, /if\(candidates\.length===1\)/);

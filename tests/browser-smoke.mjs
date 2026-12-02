@@ -43,6 +43,7 @@ try {
   let returnReversedRoute = false;
   let streetScenario = false;
   let streetRequests = 0;
+  let skipQuietSegment = false;
   await page.route('https://valhalla1.openstreetmap.de/**', route =>
     route.fulfill({ status: 503, json: { error: 'unavailable' } }));
   for (const host of ['maps.mail.ru','overpass.private.coffee']) {
@@ -209,6 +210,24 @@ try {
   if (!result.status.includes('Область QuietWalk: Краснодар и окрестности')) {
     throw new Error('The application did not accept the Krasnodar Krai boundary: ' + result.status);
   }
+  await page.locator('#catalogRegion').selectOption('adygea');
+  await page.locator('#catalogSearch').fill('козет');
+  const place = page.locator('#listArea .item').filter({ hasText: 'Козет' });
+  await place.getByRole('button', { name: 'Показать' }).click();
+  await page.getByRole('button', { name: 'Поставить финиш' }).click();
+  await page.locator('#catalogRegion').selectOption('krasnodar');
+  await page.locator('#catalogSearch').fill('чистяковская');
+  await page.locator('#listArea .item').filter({ hasText: 'Чистяковская' }).getByRole('button', { name: 'Показать' }).click();
+  await page.locator('.leaflet-popup-content').filter({ hasText: 'Чистяковская роща' })
+    .getByRole('button', { name: 'Поставить старт' }).click();
+  if (!(await page.locator('#startLabel').textContent()).includes('45.05680') ||
+      !(await page.locator('#endLabel').textContent()).includes('44.99200')) {
+    throw new Error('The local catalog did not assign the selected endpoints');
+  }
+  await page.click('#resetBtn');
+  await page.locator('#catalogRegion').selectOption('');
+  await page.locator('#catalogSearch').fill('');
+  console.log('PASS: offline catalog filters and assigns both endpoints, including finish first.');
   // Mock Overpass only after the initial boundary/shell checks; startup place loading
   // is intentionally left untouched so this integration test cannot mask boundary state.
   await page.route('https://routing.openstreetmap.de/routed-foot/**', async route => {
@@ -221,10 +240,13 @@ try {
     const path = url.pathname.split('/driving/')[1] || '';
     const coords = path.split(';').map(pair => pair.split(',').map(Number));
     const start = coords[0], end = coords[coords.length - 1];
-    if (coords.length === 3) {
+    if (coords.length === 4) {
       streetRequests++;
+      const way = skipQuietSegment
+        ? [coords[0], coords[1], [coords[1][0], coords[1][1] + 0.001], [coords[2][0], coords[2][1] + 0.001], coords[2], coords[3]]
+        : coords;
       await route.fulfill({ json: { code: 'Ok', routes: [
-        { distance: 1640, duration: 1100, geometry: { type: 'LineString', coordinates: coords }, legs: [] }
+        { distance: 1640, duration: 1100, geometry: { type: 'LineString', coordinates: way }, legs: [] }
       ] } });
       return;
     }
@@ -311,8 +333,8 @@ try {
   if (!routedResult.title.includes('Тихий маршрут') || !routedResult.distance || !routedResult.status.includes('построен')) {
     throw new Error('Quiet route integration check failed: ' + JSON.stringify(routedResult) + ' · ' + errors.join(' | '));
   }
-  if (!incompleteOverpassResponses || !corridorRequests || !routedResult.description.includes('оживлённая дорога')) {
-    if (!routedResult.description.includes('оживлённой дороги') && !routedResult.description.includes('оживлённая дорога')) {
+  if (!incompleteOverpassResponses || !corridorRequests || !routedResult.description.includes('источников шума')) {
+    if (!routedResult.description.includes('источников шума')) {
       throw new Error('The complete Overpass mirror did not supply the route evidence: ' + JSON.stringify(routedResult));
     }
   }
@@ -483,6 +505,13 @@ try {
     null, { timeout: 14000 });
   if (!await page.locator('path.qw-route').count()) throw new Error('The previous walking route was lost');
   forceFossgisFailure = false;
+  skipQuietSegment = true;
+  await page.click('#quietBtn');
+  await page.waitForFunction(() => document.getElementById('mapStatus')?.textContent.startsWith('Пеший маршрут сохранён'),
+    null, { timeout: 14000 });
+  if (!streetRequests) throw new Error('The quiet corridor was never requested');
+  skipQuietSegment = false;
+  streetRequests = 0;
   await page.click('#quietBtn');
   await page.waitForFunction(() => document.getElementById('mapStatus')?.textContent === 'Тихий маршрут построен',
     null, { timeout: 14000 });
@@ -490,7 +519,7 @@ try {
     throw new Error('Quiet mode did not build a route via the mapped quiet street');
   }
   streetScenario = false;
-  console.log('PASS: walking route survives total provider failure and a subsequent quiet route uses a mapped street.');
+  console.log('PASS: walking route survives failures and a route that bypasses the selected segment is rejected.');
 
   returnReversedRoute = true;
   await page.click('#fastBtn');

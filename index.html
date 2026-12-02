@@ -337,7 +337,14 @@ body{background:var(--bg);color:var(--ink);letter-spacing:-.012em}
  </section>
  <section class="section"><div class="eyebrow">Настроить тишину</div><div class="range-row"><span>Чувствительность к шумовым отметкам</span><output id="sensitivityValue">Средняя</output></div><input type="range" min="1" max="3" value="2" id="sensitivity"><p class="hint">Модель учитывает класс дорог, железные дороги, промышленные и коммерческие зоны, стадионы и шумные заведения с весом по типу источника. Это расчётная оценка по OpenStreetMap, не измерение децибел.</p><div class="actions"><button class="btn warn" id="reportBtn">＋ Отметить шум на карте</button><button class="btn plain" id="autoNoiseBtn"> Найти шумовые зоны автоматически</button><button class="btn plain" id="clearReportsBtn">Очистить мои отметки</button></div></section>
  <section class="section"><div class="eyebrow">Ключи сервисов карты и маршрутов</div><div class="api-controls"><label class="hint" for="orsKeyInput">OpenRouteService — ключ для пеших маршрутов</label><input class="field" id="orsKeyInput" type="password" autocomplete="off" placeholder="Вставьте ключ ORS"><div class="actions"><button class="btn soft" id="saveApiBtn">Сохранить ORS</button><button class="btn plain" id="clearApiBtn">Удалить ORS</button></div><label class="hint" for="cartoKeyInput">CARTO Basemaps — ключ оформления карты</label><input class="field" id="cartoKeyInput" type="password" autocomplete="off" placeholder="Вставьте ключ CARTO Basemaps"><div class="actions"><button class="btn soft" id="saveCartoKeyBtn">Сохранить CARTO</button><button class="btn plain" id="clearCartoKeyBtn">Удалить CARTO</button></div><p class="hint" id="apiStatus">Ключи хранятся только в локальном хранилище этого браузера.</p><button class="btn plain wide" id="diagBtn">Проверить сервисы</button><div class="hint" id="diagOut" aria-live="polite"></div></div><p class="hint">Не публикуйте ключи в открытом доступе. После сохранения поля очищаются. На другом устройстве ключи нужно добавить отдельно.</p></section>
- <div class="tabs"><button class="tab active" data-tab="places">Места</button><button class="tab" data-tab="favorites">Избранное</button><button class="tab" data-tab="reports">Шумовые отметки</button><button class="tab" data-tab="history">История</button></div><div class="list" id="listArea"><div class="empty">Загрузка карты мест…</div></div>
+ <div class="tabs"><button class="tab active" data-tab="places">Места</button><button class="tab" data-tab="favorites">Избранное</button><button class="tab" data-tab="reports">Шумовые отметки</button><button class="tab" data-tab="history">История</button></div>
+ <div id="catalogFilters" class="actions">
+  <input id="catalogSearch" class="field" type="search" aria-label="Поиск тихих мест" placeholder="Поиск по названию">
+  <select id="catalogRegion" class="field" aria-label="Территория">
+   <option value="">Все места</option><option value="krasnodar">Краснодар</option><option value="adygea">Адыгея (рядом)</option>
+  </select>
+ </div>
+ <div class="list" id="listArea"><div class="empty">Загрузка карты мест…</div></div>
  <footer class="foot">Данные карты © OpenStreetMap contributors. Контур края: geoBoundaries (ODbL 1.0). QuietWalk MAX · сборка 25.11.2026. Независимый проект. Маршруты и оценки носят ориентировочный характер; проверяйте дорожные условия на месте.</footer>
 </aside>
 <main class="mapwrap"><div id="map"></div><div class="maptop"><div class="mapbadge">QuietWalk · <span id="mapStatus" role="status" aria-live="polite">Карта готова к прогулке</span></div><div class="maptools"><button id="showPlacesBtn">Места рядом</button><button id="locateMapBtn">◎</button></div></div><div class="legend"><div><span class="dot" style="background:#e0457f"></span>Тихий маршрут (эвристика)</div><div><span class="dot" style="background:#e0524d"></span>Отмеченный шум</div><div><span class="dot" style="background:#397bc7"></span>Пеший маршрут</div><div><span class="dot" style="background:#65b985"></span>Парки и зелёные зоны</div><div><span class="dot" style="background:#3989b8"></span>Пешеходные дорожки</div></div><div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div></main>
@@ -350,7 +357,7 @@ import { haversine, bearingBetween, nearestRouteSegment, matchesWalkingEndpoints
 import { createServiceArea, KRASNODAR_CENTER, SERVICE_AREA_STATUS, pointInRing } from './src/navigation/service-area.mjs';
 import { RouteOptionsError, checkRoutingResponse, requestWalkingOptions } from './src/routing/provider-request.mjs';
 import { computeQuietnessScore, computeRouteQuietFeatureBonus, computeRoutePreference, chooseQuietRouteCandidate, routesNearlyCoincide, computeRouteNoisePenalty } from './src/routing/quiet-score.mjs';
-import { chooseQuietWaypoints } from './src/routing/quiet-waypoints.mjs';
+import { chooseQuietCorridors, followsQuietCorridor } from './src/routing/quiet-corridors.mjs';
 import { buildOverpassPlacesQuery, buildOverpassRouteQuery, normalizeOSMFeatures, splitOSMFeatures } from './src/data/osm-features.mjs';
 import { getPlaceCell, mergePlaceCells, readPlaceCells } from './src/data/place-cache.mjs';
 (()=>{'use strict';
@@ -418,7 +425,7 @@ function init(){
  });
  bind();renderList();
  loadLocalBoundary().then(ready=>{
-  if(ready){drawReports();loadPlaces();readSharedRoute()}
+  if(ready){drawReports();loadQuietCatalog();loadPlaces();readSharedRoute()}
  });
 }
 function bind(){
@@ -440,6 +447,8 @@ function bind(){
   click('saveCartoKeyBtn',()=>{const v=($('cartoKeyInput').value||'').trim();if(v.length<12){toast('Проверьте ключ CARTO Basemaps');return}cartoKey=v;store.set('cartoKey',v);$('cartoKeyInput').value='';reloadTiles();qwApiStatus();toast('Ключ CARTO сохранён. Проверка тайлов выполняется при загрузке карты.')});click('clearCartoKeyBtn',()=>{cartoKey='';store.set('cartoKey','');reloadTiles();qwApiStatus();toast('Ключ CARTO удалён. Используются резервные источники карты.')});qwApiStatus();
 
   input('sensitivity',e=>{const out=$('sensitivityValue');if(out)out.textContent=sensitivityNames[e.target.value]});
+  input('catalogSearch',renderList);
+  key('catalogRegion','change',renderList);
   click('showPlacesBtn',()=>{const b=$('showPlacesBtn');if(placeLayer){map.removeLayer(placeLayer);placeLayer=null;if(b)b.textContent='Места рядом'}else{placeLayer=L.layerGroup().addTo(map);places.forEach(p=>addPlaceMarker(p,placeLayer));if(b)b.textContent='Скрыть места'}});
   document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));activeTab=b.dataset.tab;renderList()});
 }
@@ -449,7 +458,9 @@ function onMapClick(e){if(!inKrasnodarKrai(e.latlng.lat,e.latlng.lng)){toast('Э
 function setPoint(ll){if(!inKrasnodarKrai(ll.lat,ll.lng)){toast('Выберите точку внутри области QuietWalk');return}points.push(ll);const n=points.length;const m=L.marker(ll,{draggable:true}).addTo(map).bindTooltip(n===1?'Старт А':'Финиш Б',{permanent:false});m.on('dragend',()=>{const moved=m.getLatLng();if(!inKrasnodarKrai(moved.lat,moved.lng)){m.setLatLng(points[n-1]);toast('Нельзя переместить точку за пределы области QuietWalk');return}if(navActive)stopNavigation();cancelRouteBuild();points[n-1]=moved;
 if(routeLayer)map.removeLayer(routeLayer);
 routeLayer=null;lastRoute=null;$('routeCard').style.display='none';
-updatePointLabels();setStatus('Точка изменена. Постройте маршрут заново.')});pointMarkers.push(m);updatePointLabels();if(points.length===2)toast('Точки выбраны. Теперь постройте маршрут.')}
+updatePointLabels();setStatus('Точка изменена. Постройте маршрут заново.')});pointMarkers.push(m);
+if(n===1&&pendingCatalogFinish){const finish=pendingCatalogFinish;pendingCatalogFinish=null;setPoint(finish);return}
+updatePointLabels();if(points.length===2)toast('Точки выбраны. Теперь постройте маршрут.')}
 function updatePointLabels(){$('startLabel').textContent=points[0]?points[0].lat.toFixed(5)+', '+points[0].lng.toFixed(5):'Нажмите на карту';$('endLabel').textContent=points[1]?points[1].lat.toFixed(5)+', '+points[1].lng.toFixed(5):'Нажмите на карту'}
 async function locate(){if(!navigator.geolocation){toast('Геолокация не поддерживается');return}setStatus('Определяем местоположение…');navigator.geolocation.getCurrentPosition(pos=>{const ll=L.latLng(pos.coords.latitude,pos.coords.longitude);if(!inKrasnodarKrai(ll.lat,ll.lng)){toast('Ваше местоположение вне области QuietWalk: Краснодар и окрестности.');setStatus('Ожидание выбора точки в области QuietWalk');return}safeSetView(ll,16);if(points.length===0)setPoint(ll);else{if(searchMarker)map.removeLayer(searchMarker);searchMarker=L.circleMarker(ll,{radius:8,color:'#c2185b',fillColor:'#a8e5bb',fillOpacity:1}).addTo(map).bindPopup('Вы здесь').openPopup()}setStatus('Местоположение найдено')},err=>{toast('Не удалось получить геопозицию: '+err.message);setStatus('Карта готова')},{enableHighAccuracy:true,timeout:12000});}
 async function searchAddress(){const q=$('searchInput').value.trim();if(!q)return;setStatus('Ищем адрес…');$('suggestions').style.display='none';try{const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&countrycodes=ru&viewbox='+[KRAI_BOUNDS.west,KRAI_BOUNDS.north,KRAI_BOUNDS.east,KRAI_BOUNDS.south].join(',')+'&bounded=1&q='+encodeURIComponent(q);const r=await fetch(url,{headers:{'Accept-Language':'ru'}});if(!r.ok)throw Error('Поиск временно недоступен');const data=await r.json();const local=data.filter(x=>inKrasnodarKrai(+x.lat,+x.lon));if(!local.length){toast('В области QuietWalk ничего не найдено. Уточните адрес или название.');return}if(local.length===1){chooseSearch(local[0]);return}const box=$('suggestions');box.innerHTML='';local.forEach(item=>{const b=document.createElement('button');b.textContent=item.display_name;b.onclick=()=>chooseSearch(item);box.appendChild(b)});box.style.display='block';setStatus('Выберите адрес из списка')}catch(e){toast(e.message+' Проверьте подключение.')}finally{if(!$('suggestions').children.length)setStatus('Карта готова')}}
@@ -620,7 +631,7 @@ function routeNoiseExplanation(base,chosen){
   .filter(item=>Number.isFinite(item.before)&&Number.isFinite(item.after)&&item.after<180&&item.before-item.after>20)
   .sort((a,b)=>a.after-b.after).slice(0,2);
  const parts=[];
- if(differences.length)parts.push('дальше от '+differences.map(item=>item.reason.toLowerCase()).join(', '));
+ if(differences.length)parts.push('проходит дальше от части отмеченных источников шума');
  const uniqueQuiet=[...new Set(quietEvidence.map(item=>item.label.toLowerCase()))];
  if(uniqueQuiet.length)parts.push('проходит ближе к отмеченным на карте тихим объектам');
  if(parts.length)return 'Почему этот вариант может быть тише: он '+parts.join('; ')+'. Данные OpenStreetMap и расчётная модель, не измерение дБ.';
@@ -728,22 +739,26 @@ function getMatchingBaseline(start,end){
  if(walkingBaseline?.key!==JSON.stringify([start,end])||Date.now()-walkingBaseline.createdAt>10*60*1000)return null;
  return walkingBaseline.route;
 }
-async function findStreetDetours(start,finish,base,compactBase,maxExtra,signal){
+async function findStreetDetours(start,finish,base,compactBase,maxExtra,features,signal){
  const sources=[...reports,...autoReports];
- const waypoints=chooseQuietWaypoints(compactBase,routeQuietFeatures,maxExtra,inKrasnodarKrai,
+ const corridors=chooseQuietCorridors(compactBase,features,maxExtra,inKrasnodarKrai,
    point=>computeRouteNoisePenalty([point],sources,minDistanceToReportsForOne)*0.25);
- if(!waypoints.length||signal.aborted)return [];
- setStatus('Проверяем обходы через спокойные улицы и дорожки…');
+ if(!corridors.length||signal.aborted)return [];
+ setStatus('Проверяем обходы по пешеходным участкам…');
  const providers=[...new Set([base.provider,'Valhalla','FOSSGIS'])].filter(Boolean);
- const request=({point,feature},provider,timeout)=>
-  getFootRoute([start,point,finish],{onlyProvider:provider,signal,timeout})
-    .then(route=>({...route,viaQuietStreet:feature.tags?.name||true}));
- const results=await Promise.allSettled(waypoints.map((waypoint,index)=>request(waypoint,providers[index],3500)));
+ const request=async (corridor,provider,timeout)=>{
+  const route=await getFootRoute([start,corridor.entry,corridor.exit,finish],{onlyProvider:provider,signal,timeout});
+  if(route.distance-base.distance>maxExtra||!followsQuietCorridor(route.geometry.coordinates,corridor)){
+   throw Error('Маршрут не следует по выбранному участку');
+  }
+  return {...route,viaQuietStreet:corridor.feature.tags?.name||true};
+ };
+ const results=await Promise.allSettled(corridors.map((corridor,index)=>request(corridor,providers[index],3500)));
  const detours=results.flatMap(result=>result.status==='fulfilled'?[result.value]:[]);
  // If the secondary service failed, try its untested street once with the
  // service that already returned the ordinary walk for these exact endpoints.
- if(waypoints.length===2&&results[1].status==='rejected'&&!signal.aborted){
-  try{detours.push(await request(waypoints[1],providers[0],2500))}
+ if(corridors.length===2&&results[1].status==='rejected'&&!signal.aborted){
+  try{detours.push(await request(corridors[1],providers[0],2500))}
   catch(error){if(signal.aborted)throw error}
  }
  return detours;
@@ -760,7 +775,7 @@ async function buildRoute(quiet,guard=null,routePoints=points){
  setStatus(quiet?'Ищем альтернативный спокойный путь…':'Строим пеший маршрут…');$('quietBtn').disabled=$('fastBtn').disabled=true;
  try{
   const a=routePoints[0],b=routePoints[1],start=[a.lng,a.lat],finish=[b.lng,b.lat];
-  let chosen,detour=0,similarAlternative=false;
+  let chosen,detour=0,similarAlternative=false,localWays=[];
   const previous=quiet?getMatchingBaseline(start,finish):null;
   let base=previous,native=[];
   const loadContext=route=>loadRouteContext(route.geometry.coordinates).catch(error=>({__error:error}));
@@ -787,6 +802,7 @@ async function buildRoute(quiet,guard=null,routePoints=points){
     routeQuietFeatures=context.quietFeatures;
     autoReports=context.noiseSources;
     drawReports();
+    localWays=context.localWays;
     if(!context.quietFeatures.length&&!context.noiseSources.length)toast('В коридоре маршрута не найдены подходящие объекты OSM; используем доступные отметки и эвристику.');
    }catch(error){
     routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne(base.geometry.coordinates,feature)<500);
@@ -831,7 +847,7 @@ async function buildRoute(quiet,guard=null,routePoints=points){
    addCandidates(native);
    chosen=chooseQuietRouteCandidate(base,distinct,preference,3);
    if(chosen===base){
-    const detours=await findStreetDetours(start,finish,base,compactBase,maxExtra,controller.signal);
+    const detours=await findStreetDetours(start,finish,base,compactBase,maxExtra,[...routeQuietFeatures,...localWays],controller.signal);
     if(!isCurrent())return;
     addCandidates(detours);
     chosen=chooseQuietRouteCandidate(base,distinct,preference,3);
@@ -857,7 +873,7 @@ async function buildRoute(quiet,guard=null,routePoints=points){
    ?'Предложенные варианты почти совпадают с обычным пешим маршрутом. Подтверждённого более тихого обхода не найдено.'
    :'Обычный маршрут остаётся на карте. По данным OpenStreetMap более тихий вариант в допустимых пределах не подтверждён.';
   const street=typeof chosen.viaQuietStreet==='string'?' Через «'+chosen.viaQuietStreet+'».':
-    chosen.viaQuietStreet?' Маршрут проходит через пешеходный участок из OpenStreetMap.':'';
+    chosen.viaQuietStreet?' Маршрут проходит вдоль выбранного участка из OpenStreetMap.':'';
   $('routeDesc').textContent=(quietSelected?routeNoiseExplanation(base,chosen)+street:quiet?fallbackMessage:'Пеший маршрут.')+' Маршрутизатор: '+providerLabel+'.';
   $('distance').textContent=km.toFixed(2)+' км';$('duration').textContent=(m=>m>=60?Math.floor(m/60)+' ч '+(m%60)+' мин':m+' мин')(Math.max(1,Math.round(min)));$('detour').textContent=quietSelected?'+'+Math.round(detour)+'%':'—';qwScore(chosen.geometry.coordinates);
   setStatus(quietSelected?'Тихий маршрут построен':quiet?'Пеший маршрут сохранён · более тихий вариант не подтверждён':'Пеший маршрут построен');toast('Маршрут готов. Проверьте его перед выходом.');
@@ -953,7 +969,7 @@ function stopNavigation(){
  if($('navStatus').style.display!=='none')$('navStatus').textContent='GPS-навигация остановлена';
  setStatus('Навигация остановлена');
 }
-function resetRoute(){cancelRouteBuild();walkingBaseline=null;if(navActive)stopNavigation();points=[];pointMarkers.forEach(m=>map.removeLayer(m));pointMarkers=[];if(routeLayer)map.removeLayer(routeLayer);routeLayer=null;if(searchMarker){map.removeLayer(searchMarker);searchMarker=null}$('routeCard').style.display='none';lastRoute=null;routeQuietFeatures=[];autoReports=[];drawReports();updatePointLabels();setStatus('Карта готова к прогулке')}
+function resetRoute(){cancelRouteBuild();pendingCatalogFinish=null;if(catalogMarker){map.removeLayer(catalogMarker);catalogMarker=null}walkingBaseline=null;if(navActive)stopNavigation();points=[];pointMarkers.forEach(m=>map.removeLayer(m));pointMarkers=[];if(routeLayer)map.removeLayer(routeLayer);routeLayer=null;if(searchMarker){map.removeLayer(searchMarker);searchMarker=null}$('routeCard').style.display='none';lastRoute=null;routeQuietFeatures=[];autoReports=[];drawReports();updatePointLabels();setStatus('Карта готова к прогулке')}
 async function importGpx(file){
  if(!file)return;
  const input=$('gpxInput');
@@ -1077,14 +1093,14 @@ async function loadRouteContext(line){
  if(!(south<north&&west<east))throw Error('Не удалось определить коридор маршрута для анализа OSM');
  const bounds={south,west,north,east};
  const shapeKey=JSON.stringify(routeShape),reverseKey=JSON.stringify(routeShape.slice().reverse());
- const cacheKey='krasnodar-corridor-v3:'+(shapeKey<reverseKey?shapeKey:reverseKey);
+ const cacheKey='krasnodar-corridor-v4:'+(shapeKey<reverseKey?shapeKey:reverseKey);
  const cached=store.get('osmRouteContextCache',null);
  let normalized=null;
  if(cached&&cached.key===cacheKey&&cached.expiresAt>Date.now()&&Array.isArray(cached.features)){
   normalized=cached.features.filter(feature=>inKrasnodarKrai(feature.lat,feature.lon));
  }else{
-  const data=await requestOverpass(buildOverpassRouteQuery(bounds,{timeoutSeconds:7,endpoints:routeShape}),8000);
-  normalized=normalizeOSMFeatures(data.elements,inKrasnodarKrai).map(feature=>{
+  const data=await requestOverpass(buildOverpassRouteQuery(bounds,{timeoutSeconds:7,endpoints:routeShape,includeLocalWays:true}),8000);
+  normalized=normalizeOSMFeatures(data.elements,inKrasnodarKrai,{includeLocalWays:true}).map(feature=>{
    const geometry=Array.isArray(feature.geometry)&&feature.geometry.every(point=>inKrasnodarKrai(point[1],point[0]))
     ?simplifyNoiseGeometry(feature.geometry,60,6):null;
    return {...feature,geometry};
@@ -1092,8 +1108,9 @@ async function loadRouteContext(line){
   const nearest=normalized.map(feature=>({feature,distance:minDistanceToReportsForOne(routeShape,feature)}))
     .sort((a,b)=>a.distance-b.distance).map(item=>item.feature);
   const ranked=splitOSMFeatures(nearest);
-  normalized=[...ranked.quietFeatures.slice(0,100),...ranked.noiseFeatures.slice(0,140)];
-  store.set('osmRouteContextCache',{key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:normalized.slice(0,240)});
+  const localWays=nearest.filter(feature=>feature.kind==='local-walk'&&feature.geometry).slice(0,120);
+  normalized=[...ranked.quietFeatures.slice(0,100),...ranked.noiseFeatures.slice(0,140),...localWays];
+  store.set('osmRouteContextCache',{key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:normalized});
  }
  const split=splitOSMFeatures(normalized);
  const quietFeaturesForRoute=split.quietFeatures.slice(0,100);
@@ -1104,7 +1121,8 @@ async function loadRouteContext(line){
  }));
  // Keep this loader side-effect free: a slow response from an older route must not
  // overwrite the noise context currently used by a newer route.
- return {quietFeatures:quietFeaturesForRoute,noiseSources:noiseSourcesForRoute};
+ return {quietFeatures:quietFeaturesForRoute,noiseSources:noiseSourcesForRoute,
+   localWays:normalized.filter(feature=>feature.kind==='local-walk')};
 }
 async function loadPlaces(){
  if(!serviceArea)return;
@@ -1135,7 +1153,6 @@ async function loadPlaces(){
   places=quietFeatures.slice(0,1200).map(feature=>({...feature,id:feature.osmId,type:feature.label+' · OpenStreetMap'}));
   if(placeLayer){placeLayer.clearLayers();places.forEach(place=>addPlaceMarker(place,placeLayer))}
   renderList();
-  if(!places.length)$('listArea').innerHTML='<div class="empty">Не удалось загрузить новые места из OpenStreetMap. Сохранённые участки остаются доступны; карта и построение маршрутов продолжают работать.</div>';
   // Keep routing and GPS status independent from background OSM place loading.
  }
 }
@@ -1153,9 +1170,73 @@ function removeHistoryRoute(id){
  routeHistory=routeHistory.filter(entry=>String(entry.id)!==String(id));
  store.set('routeHistory',routeHistory);renderList();toast('Маршрут удалён из истории');
 }
+let quietCatalog=[];
+let catalogMarker=null;
+let pendingCatalogFinish=null;
+const catalogRegions={krasnodar:'Краснодар',adygea:'Адыгея (рядом)'};
+const catalogCategories={park:'Парк или сквер',garden:'Сад',forest:'Лес и роща',embankment:'У воды',pedestrian:'Пешеходное место',living_street:'Жилая улица'};
+async function loadQuietCatalog(){
+ for(const path of ['data/quiet-places-krd-adygea.json','public/data/quiet-places-krd-adygea.json']){
+  try{
+   const response=await fetch(new URL(path,document.baseURI));
+   if(!response.ok)continue;
+   const data=await response.json();
+   if(data.type!=='FeatureCollection'||!Array.isArray(data.features))continue;
+   quietCatalog=data.features.map(feature=>feature.properties).filter(place=>
+    typeof place?.name==='string'&&catalogRegions[place.region]&&catalogCategories[place.category]&&
+    inKrasnodarKrai(place.center?.[1],place.center?.[0]));
+   renderList();
+   return;
+  }catch{}
+ }
+ renderList();
+}
+function showCatalogPlace(place){
+ const [lon,lat]=place.center;
+ const location=L.latLng(lat,lon);
+ const content=document.createElement('div');
+ const title=document.createElement('strong');
+ title.textContent=place.name;
+ content.append(title);
+ const actions=document.createElement('div');
+ actions.className='popup-actions';
+ for(const [index,label] of ['Поставить старт','Поставить финиш'].entries()){
+  const btn=document.createElement('button');
+  btn.type='button';
+  btn.textContent=label;
+  btn.onclick=()=>{
+   if(index===1&&!points.length){
+    pendingCatalogFinish=location;
+    $('endLabel').textContent=lat.toFixed(5)+', '+lon.toFixed(5);
+    toast('Финиш выбран. Теперь поставьте старт.');
+   }else{
+    const start=index===0?location:points[0];
+    const end=index===1?location:points[1]??pendingCatalogFinish;
+    resetRoute();
+    setPoint(start);
+    if(end)setPoint(end);
+   }
+   map.closePopup();
+  };
+  actions.append(btn);
+ }
+ content.append(actions);
+ if(catalogMarker)map.removeLayer(catalogMarker);
+ catalogMarker=L.circleMarker(location,{radius:9,color:'#22785e',fillOpacity:.9}).addTo(map).bindPopup(content);
+ map.flyTo(location,17);
+ catalogMarker.openPopup();
+}
 function renderList(){
  const area=$('listArea');let rows=[];
- if(activeTab==='places')rows=places.slice(0,30).map(p=>({title:p.name,sub:p.type,lat:p.lat,lon:p.lon}));
+ $('catalogFilters').style.display=activeTab==='places'?'':'none';
+ if(activeTab==='places'){
+  const normalize=value=>value.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
+  const query=normalize($('catalogSearch').value),region=$('catalogRegion').value;
+  rows=quietCatalog.filter(place=>(!region||place.region===region)&&
+    (query?normalize(place.name).includes(query):place.curated))
+    .map(place=>({title:place.name,sub:catalogRegions[place.region]+' · '+catalogCategories[place.category],place}));
+  if(!quietCatalog.length&&!region&&!query)rows=places.slice(0,30).map(p=>({title:p.name,sub:p.type,lat:p.lat,lon:p.lon}));
+ }
  if(activeTab==='favorites'){
   rows=favorites.map(f=>typeof f==='object'?f:places.find(p=>String(p.id)===String(f))).filter(Boolean).map(p=>({title:p.name,sub:'Избранное · OpenStreetMap',lat:p.lat,lon:p.lon??p.lng}));
   rows=rows.concat(customFavorites.map(p=>({title:p.name,sub:'Избранное · сохранённое место',lat:p.lat,lon:p.lon})));
@@ -1164,7 +1245,7 @@ function renderList(){
  if(activeTab==='history')rows=routeHistory.map(r=>({historyId:r.id,repeat:true,title:r.quiet?'Тихий маршрут':'Пеший маршрут',sub:new Date(r.created).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})+' · '+(Number(r.distance)/1000).toFixed(2)+' км',lat:r.start.lat,lon:r.start.lng}));
  area.innerHTML='';
  if(!rows.length){
-  area.innerHTML='<div class="empty">'+(activeTab==='places'?'Зелёные места появятся после загрузки данных OpenStreetMap.':activeTab==='history'?'Построенные маршруты будут сохраняться здесь на этом устройстве.':'Пока здесь пусто.')+'</div>';return;
+  area.innerHTML='<div class="empty">'+(activeTab==='places'?'Подходящих мест в каталоге нет.':activeTab==='history'?'Построенные маршруты будут сохраняться здесь на этом устройстве.':'Пока здесь пусто.')+'</div>';return;
  }
  rows.forEach(row=>{
   const el=document.createElement('div');el.className='item';
@@ -1172,7 +1253,7 @@ function renderList(){
   const b=document.createElement('b');b.textContent=row.title;
   const sm=document.createElement('small');sm.textContent=row.sub;meta.append(b,sm);
   const btn=document.createElement('button');btn.className='mini';btn.textContent=row.repeat?'Повторить':'Показать';
-  btn.onclick=()=>row.repeat?restoreHistoryRoute(row.historyId):safeSetView([row.lat,row.lon],17);
+  btn.onclick=()=>row.place?showCatalogPlace(row.place):row.repeat?restoreHistoryRoute(row.historyId):safeSetView([row.lat,row.lon],17);
   el.append(meta,btn);
   if(row.rid!=null){const del=document.createElement('button');del.className='mini danger';del.textContent='Удалить';del.onclick=()=>window.qwDeleteReport(row.rid);el.append(del)}
   if(row.historyId!=null){const del=document.createElement('button');del.className='mini danger';del.textContent='Удалить';del.onclick=()=>removeHistoryRoute(row.historyId);el.append(del)}

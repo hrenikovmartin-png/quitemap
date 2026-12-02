@@ -112,7 +112,7 @@ export function buildOverpassPlacesQuery(bounds, { timeoutSeconds = 20 } = {}) {
  * Route-corridor query: fetches both quiet-feature evidence and potential
  * noise sources with geometry so candidate routes can be compared spatially.
  */
-export function buildOverpassRouteQuery(bounds, { timeoutSeconds = 20, endpoints } = {}) {
+export function buildOverpassRouteQuery(bounds, { timeoutSeconds = 20, endpoints, includeLocalWays = false } = {}) {
   const values = [bounds?.south, bounds?.west, bounds?.north, bounds?.east].map(Number);
   const [south, west, north, east] = values;
   if (!values.every(Number.isFinite) || south < -90 || north > 90 ||
@@ -125,10 +125,13 @@ export function buildOverpassRouteQuery(bounds, { timeoutSeconds = 20, endpoints
     endpoints.every(point => Array.isArray(point) && point.length === 2 && validPoint(point[1], point[0]))
     ? `(around:1200,${endpoints.map(([lon, lat]) => [lat, lon].join(',')).join(',')})`
     : '';
-  return `[out:json][timeout:${timeout}][maxsize:67108864];(nwr[leisure~"^(park|garden|nature_reserve|recreation_ground)$"](${bbox})${corridor};nwr[landuse~"^(forest|village_green|recreation_ground|industrial|commercial)$"](${bbox})${corridor};nwr[natural=wood](${bbox})${corridor};nwr[highway~"^(pedestrian|footway|path|steps|cycleway|living_street|motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link)$"](${bbox})${corridor};nwr[highway][maxspeed~"^(20|30)( ?km/h)?$"](${bbox})${corridor};nwr[route~"^(foot|hiking)$"](${bbox})${corridor};nwr[traffic_calming](${bbox})${corridor};nwr[railway~"^(rail|tram|light_rail|subway)$"](${bbox})${corridor};nwr[leisure=stadium](${bbox})${corridor};nwr[amenity~"^(fuel|nightclub|bar)$"](${bbox})${corridor};);out geom tags;`;
+  // Ordinary side roads are candidates for the route search, not evidence of quietness.
+  const localWays = includeLocalWays && corridor
+    ? `way[highway~"^(residential|unclassified)$"](${bbox})${corridor.replace('around:1200,','around:380,')};` : '';
+  return `[out:json][timeout:${timeout}][maxsize:67108864];(nwr[leisure~"^(park|garden|nature_reserve|recreation_ground)$"](${bbox})${corridor};nwr[landuse~"^(forest|village_green|recreation_ground|industrial|commercial)$"](${bbox})${corridor};nwr[natural=wood](${bbox})${corridor};nwr[highway~"^(pedestrian|footway|path|steps|cycleway|living_street|motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link)$"](${bbox})${corridor};nwr[highway][maxspeed~"^(20|30)( ?km/h)?$"](${bbox})${corridor};nwr[route~"^(foot|hiking)$"](${bbox})${corridor};nwr[traffic_calming](${bbox})${corridor};nwr[railway~"^(rail|tram|light_rail|subway)$"](${bbox})${corridor};nwr[leisure=stadium](${bbox})${corridor};nwr[amenity~"^(fuel|nightclub|bar)$"](${bbox})${corridor};${localWays});out geom tags;`;
 }
 
-export function normalizeOSMFeatures(elements, isInside) {
+export function normalizeOSMFeatures(elements, isInside, { includeLocalWays = false } = {}) {
   if (!Array.isArray(elements) || typeof isInside !== 'function') return [];
   const unique = new Map();
   for (const element of elements) {
@@ -136,7 +139,10 @@ export function normalizeOSMFeatures(elements, isInside) {
         !Number.isSafeInteger(Number(element.id)) || Number(element.id) <= 0) continue;
     const center = elementCenter(element);
     if (!center || !isInside(center.lat, center.lon)) continue;
-    const classification = classifyTags(element.tags || {});
+    const tags = element.tags || {};
+    const localWay = includeLocalWays && element.type === 'way' && ['residential','unclassified'].includes(tags.highway);
+    const classification = classifyTags(tags) ||
+      (localWay ? { kind: 'local-walk', category: 'local-connection', label: 'Местная улица', weight: 0 } : null);
     if (!classification) continue;
     const key = element.type + ':' + Number(element.id);
     unique.set(key, {
