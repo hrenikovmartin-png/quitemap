@@ -599,6 +599,15 @@ try {
     if (!offlineResult.leafletLoaded || !offlineResult.mapCreated || !offlineResult.boundaryLoaded) {
       throw new Error('Offline shell did not reopen correctly: ' + JSON.stringify(offlineResult));
     }
+    await page.locator('#catalogRegion').selectOption('adygea');
+    await page.locator('#catalogSearch').fill('козет');
+    await page.locator('#listArea .item').filter({ hasText: 'Козет' }).getByRole('button', { name: 'Показать' })
+      .click({ timeout: 10000 });
+    await page.locator('.leaflet-popup-content').filter({ hasText: 'Козет' })
+      .getByRole('button', { name: 'Поставить старт' }).click();
+    if (!(await page.locator('#startLabel').textContent()).includes('44.99200')) {
+      throw new Error('The saved place catalog is unavailable offline');
+    }
     console.log('QUIETWALK_OFFLINE_RESULT=' + JSON.stringify(offlineResult));
   } finally {
     await page.context().setOffline(false);

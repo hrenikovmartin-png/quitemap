@@ -57,6 +57,10 @@ try {
   if (!startup.map || !startup.leaflet || !startup.startButton || !startup.boundaryLoaded) {
     throw new Error('Published map/boundary did not initialize: ' + JSON.stringify(startup));
   }
+  await page.locator('#catalogSearch').fill('чистяковская');
+  await page.locator('#listArea .item').filter({ hasText: 'Чистяковская роща' }).getByRole('button', { name: 'Показать' })
+    .waitFor({ state: 'visible', timeout: 12000 });
+  await page.locator('#catalogSearch').fill('');
 
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');
