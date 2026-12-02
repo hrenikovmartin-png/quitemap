@@ -622,7 +622,7 @@ function routeNoiseExplanation(base,chosen){
  const parts=[];
  if(differences.length)parts.push('дальше от '+differences.map(item=>item.reason.toLowerCase()).join(', '));
  const uniqueQuiet=[...new Set(quietEvidence.map(item=>item.label.toLowerCase()))];
- if(uniqueQuiet.length)parts.push('ближе к '+uniqueQuiet.join(' и '));
+ if(uniqueQuiet.length)parts.push('проходит ближе к отмеченным на карте тихим объектам');
  if(parts.length)return 'Почему этот вариант может быть тише: он '+parts.join('; ')+'. Данные OpenStreetMap и расчётная модель, не измерение дБ.';
  if(!sources.length&&!routeQuietFeatures.length)return 'Шумовые и тихие объекты в коридоре маршрута не найдены. Сравнение ограничено длиной и временем.';
  const score=line=>computeRoutePreference(line,sources,routeQuietFeatures,minDistanceToReportsForOne,Number($('sensitivity').value));
@@ -735,11 +735,18 @@ async function findStreetDetours(start,finish,base,compactBase,maxExtra,signal){
  if(!waypoints.length||signal.aborted)return [];
  setStatus('Проверяем обходы через спокойные улицы и дорожки…');
  const providers=[...new Set([base.provider,'Valhalla','FOSSGIS'])].filter(Boolean);
- const results=await Promise.allSettled(waypoints.map(({point,feature},index)=>
-  getFootRoute([start,point,finish],{onlyProvider:providers[index],signal,timeout:3500})
-    .then(route=>({...route,viaQuietStreet:feature.name}))
- ));
- return results.flatMap(result=>result.status==='fulfilled'?[result.value]:[]);
+ const request=({point,feature},provider,timeout)=>
+  getFootRoute([start,point,finish],{onlyProvider:provider,signal,timeout})
+    .then(route=>({...route,viaQuietStreet:feature.tags?.name||true}));
+ const results=await Promise.allSettled(waypoints.map((waypoint,index)=>request(waypoint,providers[index],3500)));
+ const detours=results.flatMap(result=>result.status==='fulfilled'?[result.value]:[]);
+ // If the secondary service failed, try its untested street once with the
+ // service that already returned the ordinary walk for these exact endpoints.
+ if(waypoints.length===2&&results[1].status==='rejected'&&!signal.aborted){
+  try{detours.push(await request(waypoints[1],providers[0],2500))}
+  catch(error){if(signal.aborted)throw error}
+ }
+ return detours;
 }
 async function buildRoute(quiet,guard=null,routePoints=points){
  if(routePoints.length===2&&!routePoints.every(p=>inKrasnodarKrai(p.lat,p.lng))){toast('Обе точки должны быть в области QuietWalk');return}
@@ -849,7 +856,8 @@ async function buildRoute(quiet,guard=null,routePoints=points){
   const fallbackMessage=similarAlternative
    ?'Предложенные варианты почти совпадают с обычным пешим маршрутом. Подтверждённого более тихого обхода не найдено.'
    :'Обычный маршрут остаётся на карте. По данным OpenStreetMap более тихий вариант в допустимых пределах не подтверждён.';
-  const street=chosen.viaQuietStreet?' Через '+chosen.viaQuietStreet+'.':'';
+  const street=typeof chosen.viaQuietStreet==='string'?' Через «'+chosen.viaQuietStreet+'».':
+    chosen.viaQuietStreet?' Маршрут проходит через пешеходный участок из OpenStreetMap.':'';
   $('routeDesc').textContent=(quietSelected?routeNoiseExplanation(base,chosen)+street:quiet?fallbackMessage:'Пеший маршрут.')+' Маршрутизатор: '+providerLabel+'.';
   $('distance').textContent=km.toFixed(2)+' км';$('duration').textContent=(m=>m>=60?Math.floor(m/60)+' ч '+(m%60)+' мин':m+' мин')(Math.max(1,Math.round(min)));$('detour').textContent=quietSelected?'+'+Math.round(detour)+'%':'—';qwScore(chosen.geometry.coordinates);
   setStatus(quietSelected?'Тихий маршрут построен':quiet?'Пеший маршрут сохранён · более тихий вариант не подтверждён':'Пеший маршрут построен');toast('Маршрут готов. Проверьте его перед выходом.');

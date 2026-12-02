@@ -40,7 +40,7 @@ try {
       const success = mode === 'fast' ? ['Пеший маршрут построен'] :
         ['Тихий маршрут построен', 'Пеший маршрут сохранён · более тихий вариант не подтверждён'];
       await page.waitForFunction(outcomes => outcomes.includes(document.querySelector('#mapStatus').textContent),
-        [...success, 'Не удалось построить маршрут'], { timeout: 16000 });
+        [...success, 'Не удалось построить маршрут'], { timeout: 20000 });
       const result = await page.evaluate(() => ({
         status: document.querySelector('#mapStatus').textContent,
         distance: parseFloat(document.querySelector('#distance').textContent),
