@@ -21,6 +21,19 @@ try {
   await page.addInitScript(() => {
     try { localStorage.setItem('qwmax_orsKey', JSON.stringify('')); } catch {}
   });
+  await page.route('https://nominatim.openstreetmap.org/search?**', async route => {
+    const query = new URL(route.request().url()).searchParams.get('q') || '';
+    const start = query.includes('TEST_START');
+    const item = start
+      ? { lat: '45.035', lon: '38.975', display_name: 'TEST_START, Краснодар, Россия' }
+      : { lat: '45.045', lon: '38.985', display_name: 'TEST_END, Краснодар, Россия' };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify([item])
+    });
+  });
   const response = await page.goto(url + (url.includes('?') ? '&' : '?') + 'production-smoke=' + Date.now(), {
     waitUntil: 'domcontentloaded',
     timeout: 60000
@@ -45,10 +58,14 @@ try {
     throw new Error('Published map/boundary did not initialize: ' + JSON.stringify(startup));
   }
 
-  await page.evaluate(() => {
-    setPoint(L.latLng(45.035, 38.975));
-    setPoint(L.latLng(45.045, 38.985));
-  });
+  await page.fill('#searchInput', 'TEST_START');
+  await page.click('#searchBtn');
+  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('TEST_START'));
+  await page.evaluate(() => window.qwUseSearch());
+  await page.fill('#searchInput', 'TEST_END');
+  await page.click('#searchBtn');
+  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('TEST_END'));
+  await page.evaluate(() => window.qwUseSearch());
   const routeStart = Date.now();
   await page.click('#fastBtn');
   await page.waitForFunction(() => {

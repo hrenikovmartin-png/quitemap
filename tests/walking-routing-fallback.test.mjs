@@ -26,6 +26,8 @@ test('ordinary routing races providers while quiet routing collects cross-provid
   assert.ok(routing.includes('Promise.allSettled(tasks)'));
   assert.ok(routing.includes('alternativesFromProviders'));
   assert.ok(source.includes('8500'));
+  assert.ok(source.includes('setTimeout(resolve,1800)'));
+  assert.ok(source.includes('const allSettledPromise=Promise.allSettled(tasks)'));
 });
 
 test('all provider geometries pass the same strict regional validation', () => {
