@@ -10,7 +10,7 @@ test('walking routing starts independent HeiGIT, Valhalla and FOSSGIS providers'
   assert.ok(source.includes('https://valhalla1.openstreetmap.de/route'));
   assert.ok(source.includes('routing.openstreetmap.de/routed-foot/route/v1/driving'));
   assert.ok(source.includes('const providers=[]'));
-  assert.ok(source.includes('providers.push(async signal'));
+  assert.ok(source.includes('addWalkingProvider(async (alternatives,signal)'));
 });
 
 test('public routing requests pedestrian graph costing and native alternatives', () => {
@@ -38,7 +38,7 @@ test('all provider geometries pass the same strict regional validation', () => {
 });
 
 test('FOSSGIS and Valhalla are concurrent fallbacks, not a serial last resort', () => {
-  assert.ok(source.includes('providers.push(async signal'));
+  assert.ok(source.includes('addWalkingProvider(async (alternatives,signal)'));
   assert.ok(!routing.includes('Fallback route attempt failed'));
   assert.ok(!routing.includes('AbortSignal.timeout(12000)'));
   assert.ok(!routing.includes('AbortSignal.timeout(14000)'));

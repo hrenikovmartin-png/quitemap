@@ -70,7 +70,7 @@ try {
   await page.click('#fastBtn');
   await page.waitForFunction(() => {
     const status = document.getElementById('mapStatus')?.textContent || '';
-    return status.includes('Кратчайший пеший маршрут построен') || status.includes('Не удалось построить маршрут');
+    return status.includes('Пеший маршрут построен') || status.includes('Не удалось построить маршрут');
   }, { timeout: 25000 });
   const walking = await page.evaluate(() => ({
     status: document.getElementById('mapStatus')?.textContent || '',
@@ -80,7 +80,7 @@ try {
   }));
   walking.elapsedMs = Date.now() - routeStart;
   console.log('PRODUCTION_WALKING=' + JSON.stringify(walking));
-  if (!walking.status.includes('Кратчайший пеший маршрут построен') || !walking.distance || !walking.routeVisible) {
+  if (!walking.status.includes('Пеший маршрут построен') || !walking.distance || !walking.routeVisible) {
     throw new Error('Published ordinary pedestrian routing failed: ' + JSON.stringify(walking));
   }
 

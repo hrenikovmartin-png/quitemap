@@ -192,7 +192,7 @@ test('quiet place map rendering draws detailed geometry only when every vertex i
 test('quiet routing requests native ORS alternatives and preserves the base route fallback', () => {
   assert.match(source, /alternative_routes:\{target_count:3,weight_factor:1\.4,share_factor:0\.6\}/);
   assert.match(source, /const candidates=\[base,\.\.\.\(Array\.isArray\(base\.alternatives\)\?base\.alternatives:\[\]\)\]/);
-  assert.match(source, /providers\.push\(async signal/);
+  assert.match(source, /addWalkingProvider\(async \(alternatives,signal\)/);
   assert.match(source, /alternates:2/);
   assert.match(source, /alternatives\?'alternatives=true&'/);
 });
@@ -225,7 +225,7 @@ test('stopping GPS navigation invalidates an in-flight automatic reroute', () =>
 
 test('pedestrian providers race in parallel with a strict total deadline', () => {
   assert.match(source, /const providers=\[\]/);
-  assert.match(source, /providers\.push\(async signal/);
+  assert.match(source, /addWalkingProvider\(async \(alternatives,signal\)/);
   assert.match(source, /new AbortController\(\)/);
   assert.match(source, /Promise\.any\(tasks\)/);
   assert.match(source, /setTimeout\(\(\)=>controllers\[index\]\.abort/);

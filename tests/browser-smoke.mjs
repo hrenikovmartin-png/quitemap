@@ -41,6 +41,20 @@ try {
   let forceFossgisFailure = false;
   let offerSimilarRoute = false;
   let returnReversedRoute = false;
+  await page.route('https://valhalla1.openstreetmap.de/**', route =>
+    route.fulfill({ status: 503, json: { error: 'unavailable' } }));
+  for (const host of ['maps.mail.ru','overpass.private.coffee']) {
+    await page.route('https://' + host + '/**', route => route.fulfill({ status: 503, body: '' }));
+  }
+  let rejectAlternativesFor = '';
+  let optionAttempts = [];
+  async function rejectOptions(route, provider, alternatives) {
+    if (provider !== rejectAlternativesFor) return false;
+    optionAttempts.push(Boolean(alternatives));
+    if (!alternatives) return false;
+    await route.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, json: { code: 'InvalidOptions' } });
+    return true;
+  }
   await page.addInitScript(async () => {
     let gpsWatchCount = 0;
     window.gpsCallbacks = [];
@@ -102,6 +116,7 @@ try {
       return;
     }
     const body = JSON.parse(route.request().postData() || '{}');
+    if (await rejectOptions(route, 'HeiGIT', body.alternative_routes)) return;
     if (delayNextOrsRequest) {
       delayNextOrsRequest = false;
       delayedOrsRequestStarted = true;
@@ -115,7 +130,8 @@ try {
     const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.0024];
     const alternative = { type: 'Feature', geometry: { type: 'LineString', coordinates: [start, mid, end] }, properties: { summary: { distance: 1570, duration: 1050 }, segments: [] } };
     const waypoint = { type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { summary: { distance: 1650, duration: 1100 }, segments: [] } };
-    await route.fulfill({ status: 200, contentType: 'application/geo+json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ type: 'FeatureCollection', features: coords.length === 2 ? [base, alternative] : [waypoint] }) });
+    const features = coords.length > 2 ? [waypoint] : body.alternative_routes ? [base, alternative] : [base];
+    await route.fulfill({ status: 200, contentType: 'application/geo+json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ type: 'FeatureCollection', features }) });
   });
   const response = await page.goto('http://127.0.0.1:4173/index.html', { waitUntil: 'domcontentloaded', timeout: 45000 });
   if (!response?.ok()) throw new Error('index.html did not load successfully');
@@ -211,6 +227,7 @@ try {
       return;
     }
     const url = new URL(route.request().url());
+    if (await rejectOptions(route, 'FOSSGIS', url.searchParams.has('alternatives'))) return;
     const path = url.pathname.split('/driving/')[1] || '';
     const coords = path.split(';').map(pair => pair.split(',').map(Number));
     const start = coords[0], end = coords[coords.length - 1];
@@ -289,7 +306,7 @@ try {
   // Regression: a normal walking route must also call ORS. Previously the
   // request-attempt array was empty when alternatives and avoid-polygons were off.
   await page.click('#fastBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 15000 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Пеший маршрут построен'), { timeout: 15000 });
   if (plainOrsRequestCount < 1) throw new Error('Regular walking route skipped ORS and did not send a plain request.');
   console.log('PASS: regular walking route sends a plain ORS request.');
   
@@ -318,7 +335,7 @@ try {
 
   forceOrsFailure = true;
   forceFossgisFailure = true;
-  await page.route('https://valhalla1.openstreetmap.de/route', async route => {
+  await page.route('https://valhalla1.openstreetmap.de/route?**', async route => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, accept, x-client-id' } });
       return;
@@ -327,7 +344,9 @@ try {
       await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ error: 'mock Valhalla unavailable' }) });
       return;
     }
-    const body = JSON.parse(route.request().postData() || '{}');
+    const body = JSON.parse(new URL(route.request().url()).searchParams.get('json'));
+    if (body.costing !== 'pedestrian') throw new Error('Valhalla request lost the pedestrian profile');
+    if (await rejectOptions(route, 'Valhalla', body.alternates)) return;
     const coords = body.locations || [];
     const start = [coords[0].lon, coords[0].lat], end = [coords[coords.length - 1].lon, coords[coords.length - 1].lat];
     const routeData = { distance: 1500, duration: 1000, geometry: { type: 'LineString', coordinates: [start, end] }, legs: [] };
@@ -351,7 +370,7 @@ try {
   delayNextOrsRequest = true;
   const parallelStart = Date.now();
   await page.click('#fastBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 1800 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Пеший маршрут построен'), { timeout: 1800 });
   const parallelElapsed = Date.now() - parallelStart;
   if (parallelElapsed >= 1800) throw new Error('Pedestrian fallback waited for slow HeiGIT: ' + parallelElapsed + 'ms');
   console.log('PASS: a public pedestrian provider completes the route while HeiGIT is slow (' + parallelElapsed + 'ms).');
@@ -410,6 +429,24 @@ try {
   }
   console.log('PASS: FOSSGIS remains usable when both ORS and Valhalla are unavailable.');
 
+  for (const provider of ['HeiGIT', 'Valhalla', 'FOSSGIS']) {
+    rejectAlternativesFor = provider;
+    forceOrsFailure = provider !== 'HeiGIT';
+    forceValhallaFailure = provider !== 'Valhalla';
+    forceFossgisFailure = provider !== 'FOSSGIS';
+    optionAttempts = [];
+    await page.click('#quietBtn');
+    await page.waitForFunction(name =>
+      document.querySelector('#mapStatus').textContent.includes('тихий обход не найден') &&
+      document.querySelector('#routeDesc').textContent.includes(name) &&
+      !document.querySelector('#quietBtn').disabled, provider, { timeout: 14000 });
+    if (String(optionAttempts) !== 'true,false' || !await page.locator('path.qw-route').count()) {
+      throw new Error(provider + ' failed to recover a pedestrian route after options rejection');
+    }
+    console.log('PASS: ' + provider + ' recovered the ordinary walking route with one retry.');
+  }
+  rejectAlternativesFor = '';
+
   offerSimilarRoute = true;
   await page.click('#quietBtn');
   await page.waitForFunction(() => document.getElementById('routeDesc')?.textContent.includes('почти совпадают'));
@@ -464,7 +501,7 @@ try {
   await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('Адыгея'), { timeout: 15000 });
   await page.evaluate(() => window.qwUseSearch());
   await page.click('#fastBtn');
-  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Кратчайший пеший маршрут построен'), { timeout: 20000 });
+  await page.waitForFunction(() => (document.getElementById('mapStatus')?.textContent || '').includes('Пеший маршрут построен'), { timeout: 20000 });
   const adygeaRoute = await page.evaluate(() => ({
     title: document.getElementById('routeTitle')?.textContent || '',
     distance: document.getElementById('distance')?.textContent || ''

@@ -11,6 +11,20 @@ export function haversine(a, b) {
   return 6371000 * 2 * Math.asin(Math.sqrt(Math.min(1, x)));
 }
 
+export function matchesWalkingEndpoints(line, requested) {
+  if (!Array.isArray(line) || line.length < 2 || !Array.isArray(requested) || requested.length < 2) return false;
+  const xy = point => Array.isArray(point) && point.length >= 2 &&
+    point.slice(0, 2).every(Number.isFinite) ? point.slice(0, 2) : null;
+  const [first, last, start, end] = [line[0], line.at(-1), requested[0], requested.at(-1)].map(xy);
+  if (!first || !last || !start || !end) return false;
+  const fromStart = haversine(first, start);
+  const toEnd = haversine(last, end);
+  if (fromStart > 150 || toEnd > 150) return false;
+  if (haversine(first, last) < 1 && haversine(start, end) >= 1) return false;
+  // Both ends of a short walk can pass the 150 m snapping limit even in reverse.
+  return fromStart + toEnd <= haversine(first, end) + haversine(last, start) + 1;
+}
+
 export function bearingBetween(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length < 2 || b.length < 2) return 0;
   const radians = value => value * Math.PI / 180;
