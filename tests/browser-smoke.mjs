@@ -251,10 +251,12 @@ try {
         ? [{ lat: 45.038, lon: 38.976 }, { lat: 45.042, lon: 38.980 }]
         : [{ lat: 45.0398, lon: 38.9798 }, { lat: 45.0402, lon: 38.9802 }]
     }];
-    if (streetScenario) elements.push({
-      type: 'way', id: 9003, tags: { highway: 'living_street', name: 'Тестовый тихий переулок' },
-      geometry: [{ lat: 45.0414, lon: 38.9774 }, { lat: 45.043, lon: 38.979 }]
-    });
+    if (streetScenario) elements.push(
+      { type: 'way', id: 9003, tags: { highway: 'living_street', name: 'Тестовый тихий переулок' },
+        geometry: [{ lat: 45.0414, lon: 38.9774 }, { lat: 45.043, lon: 38.979 }] },
+      { type: 'way', id: 9004, tags: { highway: 'footway', name: 'Тестовый тихий переулок' },
+        geometry: [{ lat: 45.036, lon: 38.977 }, { lat: 45.038, lon: 38.979 }] }
+    );
     await route.fulfill({ json: { elements } });
   });
   async function selectTestPoints() {
@@ -484,7 +486,7 @@ try {
   await page.click('#quietBtn');
   await page.waitForFunction(() => document.getElementById('mapStatus')?.textContent === 'Тихий маршрут построен',
     null, { timeout: 14000 });
-  if (!streetRequests || !(await page.locator('#routeDesc').textContent()).includes('Тестовый тихий переулок')) {
+  if (streetRequests !== 2 || !(await page.locator('#routeDesc').textContent()).includes('Тестовый тихий переулок')) {
     throw new Error('Quiet mode did not build a route via the mapped quiet street');
   }
   streetScenario = false;
