@@ -138,3 +138,11 @@ test('natural=wood forests are included as green-space evidence without claiming
   assert.equal(features[0].confidence, 'medium');
   assert.equal(features[0].name, 'Лесной массив');
 });
+
+test('route evidence query limits each selector to the walking corridor', () => {
+  const query = buildOverpassRouteQuery(
+    { south: 44, west: 37, north: 46, east: 40 },
+    { endpoints: [[38.975, 45.035], [38.985, 45.045]] }
+  );
+  assert.equal(query.match(/nwr\[/g).length, query.match(/\(around:1200,45\.035,38\.975,45\.045,38\.985\)/g).length);
+});

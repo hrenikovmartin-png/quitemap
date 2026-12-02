@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeRouteNoisePenalty, computeQuietnessScore, compareRouteNoise, computeRouteQuietFeatureBonus, computeRoutePreference } from '../src/routing/quiet-score.mjs';
+import { computeRouteNoisePenalty, computeQuietnessScore, compareRouteNoise, computeRouteQuietFeatureBonus, computeRoutePreference, routesNearlyCoincide } from '../src/routing/quiet-score.mjs';
 
 const distance = (points, report) => report.distance;
 
@@ -116,4 +116,23 @@ test('an alternative with negligible evidence advantage is rejected', async () =
   const base = { id: 'shortest', distance: 1000 };
   const detour = { id: 'detour', distance: 1050 };
   assert.equal(chooseQuietRouteCandidate(base, [detour], route => route === base ? 10 : 9.5), base);
+});
+
+test('route overlap tolerates different vertex densities and small map offsets', () => {
+  const ordinary = [[38.975, 45.035], [38.985, 45.045]];
+  const near = [[38.975, 45.035], [38.98, 45.0401], [38.985, 45.045]];
+  const distinct = [[38.975, 45.035], [38.98, 45.0424], [38.985, 45.045]];
+  assert.equal(routesNearlyCoincide(ordinary, near), true);
+  assert.equal(routesNearlyCoincide(near, ordinary), true);
+  assert.equal(routesNearlyCoincide(ordinary, distinct), false);
+});
+
+test('quiet ranking penalizes prolonged exposure more than a brief crossing', () => {
+  const source = [{ influenceRadius: 100 }];
+  const walkingAlong = [[0, 0], [1, 0]];
+  const crossing = [[0, 0], [1, 1]];
+  const distanceToRoad = ([point]) => Math.abs(point[1]) * 1000;
+  const along = computeRoutePreference(walkingAlong, source, [], distanceToRoad);
+  const across = computeRoutePreference(crossing, source, [], distanceToRoad);
+  assert.ok(along.noisePenalty > 10 * across.noisePenalty);
 });

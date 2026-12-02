@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', process.argv.includes('--dist') ? 'dist' : '.');
 const mime = { '.html': 'text/html; charset=utf-8', '.b64': 'text/plain; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
@@ -39,11 +39,29 @@ try {
   let forceOrsFailure = false;
   let forceValhallaFailure = false;
   let forceFossgisFailure = false;
+  let offerSimilarRoute = false;
+  let returnReversedRoute = false;
   await page.addInitScript(async () => {
+    let gpsWatchCount = 0;
+    window.gpsCallbacks = [];
+    Object.defineProperty(navigator.geolocation, 'watchPosition', {
+      value: (success, failure) => {
+        window.gpsCallbacks.push({ success, failure });
+        return ++gpsWatchCount;
+      }
+    });
+    Object.defineProperty(navigator.geolocation, 'clearWatch', {
+      value: id => { window.clearedGpsWatch = id; }
+    });
     const legacy = await caches.open('quietwalk-shell-v2');
     await legacy.put(new Request(new URL('legacy-cache-probe', location.href)), new Response('stale'));
     localStorage.setItem('qwmax_orsKey', JSON.stringify('quietwalk-browser-test-key-not-real'));
-    localStorage.setItem('qwmax_reports', JSON.stringify([{ id: 9001, lat: 45.04, lon: 38.98, reason: 'Тестовая шумная дорога', created: new Date().toISOString() }]));
+    localStorage.setItem('qwmax_reports', JSON.stringify([{ id: 9001, lat: 45.03, lon: 38.99, reason: 'Тестовая шумная дорога', created: new Date().toISOString() }]));
+  });
+  let cartoFailures = 0;
+  await page.route('https://basemaps.cartocdn.com/**', async route => {
+    if (new URL(route.request().url()).searchParams.get('key') === 'quietwalk-carto-test-key') cartoFailures++;
+    await route.abort('failed');
   });
   let primaryTileFailures = 0;
   let fallbackTileRequests = 0;
@@ -167,6 +185,21 @@ try {
     throw new Error('Basemap fallback was not activated after primary tile failures: ' + JSON.stringify({ primaryTileFailures, fallbackTileRequests }));
   }
   console.log('PASS: basemap switches to the OSM.de fallback when primary OSM tiles fail.');
+  const fallbackBeforeCarto = fallbackTileRequests;
+  await page.locator('#cartoKeyInput').fill('quietwalk-carto-test-key');
+  await page.locator('#saveCartoKeyBtn').evaluate(button => button.click());
+  if (!(await page.locator('body').evaluate(body => body.classList.contains('dark')))) {
+    await page.locator('#themeBtn').evaluate(button => button.click());
+  }
+  const cartoDeadline = Date.now() + 12000;
+  while ((cartoFailures < 4 || fallbackTileRequests <= fallbackBeforeCarto) && Date.now() < cartoDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  if (cartoFailures < 4 || fallbackTileRequests <= fallbackBeforeCarto) {
+    throw new Error('Configured CARTO was not attempted or did not fall back to OSM.');
+  }
+  await page.locator('#clearCartoKeyBtn').evaluate(button => button.click());
+  console.log('PASS: configured CARTO requests carry the key and fall back after tile failures.');
   if (!result.status.includes('Область QuietWalk: Краснодарский край + Адыгея')) {
     throw new Error('The application did not accept the Krasnodar Krai boundary: ' + result.status);
   }
@@ -181,13 +214,27 @@ try {
     const path = url.pathname.split('/driving/')[1] || '';
     const coords = path.split(';').map(pair => pair.split(',').map(Number));
     const start = coords[0], end = coords[coords.length - 1];
-    const base = { distance: 1500, duration: 1000, geometry: { type: 'LineString', coordinates: [start, end] }, legs: [] };
-    const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + 0.0024];
+    const base = { distance: 1500, duration: 1000, geometry: { type: 'LineString', coordinates: returnReversedRoute ? [end, start] : [start, end] }, legs: [] };
+    const mid = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + (offerSimilarRoute ? 0.0001 : 0.0024)];
     const alternative = { distance: 1570, duration: 1050, geometry: { type: 'LineString', coordinates: [start, mid, end] }, legs: [] };
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: url.searchParams.get('alternatives') === 'true' ? [base, alternative] : [base] }) });
   });
+  let corridorRequests = 0;
+  let incompleteOverpassResponses = 0;
   await page.route('https://ovp.dresel.systems/api/interpreter', async route => {
-    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements: [] }) });
+    const query = new URLSearchParams(route.request().postData() || '').get('data') || '';
+    if (query.includes('(around:1200,')) incompleteOverpassResponses++;
+    await route.fulfill({ json: { elements: [], remark: 'runtime error: Query timed out' } });
+  });
+  await page.route('https://overpass-api.de/api/interpreter', async route => {
+    const query = new URLSearchParams(route.request().postData() || '').get('data') || '';
+    if (!query.includes('(around:1200,')) return route.fulfill({ json: { elements: [] } });
+    corridorRequests++;
+    await new Promise(resolve => setTimeout(resolve, 120));
+    await route.fulfill({ json: { elements: [{
+      type: 'way', id: 9002, tags: { highway: 'primary' },
+      geometry: [{ lat: 45.0398, lon: 38.9798 }, { lat: 45.0402, lon: 38.9802 }]
+    }] } });
   });
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');
@@ -231,7 +278,13 @@ try {
   if (!routedResult.title.includes('Тихий маршрут') || !routedResult.distance || !routedResult.status.includes('построен')) {
     throw new Error('Quiet route integration check failed: ' + JSON.stringify(routedResult) + ' · ' + errors.join(' | '));
   }
-  console.log('PASS: quiet route is built from mocked ORS alternatives and mapped noise evidence.');
+  if (!incompleteOverpassResponses || !corridorRequests || !routedResult.description.includes('оживлённая дорога')) {
+    if (!routedResult.description.includes('оживлённой дороги') && !routedResult.description.includes('оживлённая дорога')) {
+      throw new Error('The complete Overpass mirror did not supply the route evidence: ' + JSON.stringify(routedResult));
+    }
+  }
+  if (!incompleteOverpassResponses || !corridorRequests) throw new Error('The browser did not exercise both corridor mirrors.');
+  console.log('PASS: an incomplete Overpass response is skipped and mapped road geometry selects the quiet alternative.');
 
   // Regression: a normal walking route must also call ORS. Previously the
   // request-attempt array was empty when alternatives and avoid-polygons were off.
@@ -357,6 +410,40 @@ try {
   }
   console.log('PASS: FOSSGIS remains usable when both ORS and Valhalla are unavailable.');
 
+  offerSimilarRoute = true;
+  await page.click('#quietBtn');
+  await page.waitForFunction(() => document.getElementById('routeDesc')?.textContent.includes('почти совпадают'));
+  if (!(await page.locator('#routeTitle').textContent()).includes('Кратчайший пеший маршрут')) {
+    throw new Error('A near-duplicate route was presented as a quiet detour.');
+  }
+  offerSimilarRoute = false;
+  console.log('PASS: a near-duplicate alternative shows a durable overlap warning.');
+
+  returnReversedRoute = true;
+  await page.click('#fastBtn');
+  await page.waitForFunction(() => document.getElementById('mapStatus')?.textContent.includes('Не удалось построить маршрут'));
+  if (await page.locator('#fastBtn').isDisabled()) throw new Error('Route controls stayed disabled after all providers failed.');
+  returnReversedRoute = false;
+  console.log('PASS: a provider response with reversed endpoints is rejected and the controls recover.');
+
+  await page.click('#startNavBtn');
+  await page.evaluate(() => {
+    window.gpsCallbacks[0].success({ timestamp: Date.now() - 30000, coords: { latitude: 0, longitude: 0, accuracy: 10 } });
+  });
+  if (await page.locator('#stopNavBtn').isDisabled()) throw new Error('A stale GPS fix stopped navigation.');
+  await page.click('#stopNavBtn');
+  await page.click('#startNavBtn');
+  await page.evaluate(() => window.gpsCallbacks[0].failure({ code: 1 }));
+  if (await page.locator('#stopNavBtn').isDisabled()) throw new Error('The previous GPS session stopped the active session.');
+  const clearedWatch = await page.evaluate(() => {
+    window.gpsCallbacks[1].success({ timestamp: Date.now(), coords: { latitude: 0, longitude: 0, accuracy: 10 } });
+    return window.clearedGpsWatch;
+  });
+  if (clearedWatch !== 2 || !(await page.locator('#navStatus').textContent()).includes('за пределами')) {
+    throw new Error('A precise outside fix did not stop the current GPS session.');
+  }
+  console.log('PASS: stale GPS callbacks are ignored and a precise outside fix stops navigation.');
+
   const validGpx = '<?xml version="1.0"?><gpx version="1.1" creator="QuietWalk" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="45.04" lon="38.976"/><trkpt lat="45.041" lon="38.977"/></trkseg></trk></gpx>';
   await page.setInputFiles('#gpxInput', { name: 'quietwalk-valid.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(validGpx) });
   await page.waitForFunction(() => document.getElementById('routeTitle')?.textContent.includes('Импортированный GPX-маршрут'), { timeout: 15000 });
@@ -382,7 +469,7 @@ try {
     title: document.getElementById('routeTitle')?.textContent || '',
     distance: document.getElementById('distance')?.textContent || ''
   }));
-  if (!adygeaRoute.title.includes('Кратчайший пеший маршрут') || !adygeaRoute.distance) {
+  if (!adygeaRoute.title.includes('Пеший маршрут') || !adygeaRoute.distance) {
     throw new Error('Walking route inside Adygea was not built: ' + JSON.stringify(adygeaRoute));
   }
   console.log('PASS: pedestrian route calculation is accepted inside Adygea.');

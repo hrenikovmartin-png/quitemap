@@ -1,3 +1,5 @@
+import { nearestRouteSegment } from '../navigation/geometry.mjs';
+
 const ROAD_RADIUS = {
   motorway: 520, motorway_link: 420, trunk: 460, trunk_link: 380,
   primary: 360, primary_link: 300, secondary: 260, secondary_link: 220,
@@ -74,6 +76,35 @@ function sampleRoute(coords, maxSamples = 150, spacingMeters = 35) {
 }
 
 /**
+ * Compare both directions of overlap by travelled distance. Sampling each
+ * route independently avoids treating different vertex densities as detours.
+ */
+export function routesNearlyCoincide(first, second) {
+  const overlap = (source, target) => {
+    const samples = sampleRoute(source, 120, 25);
+    if (!samples.length) return 0;
+    const nearby = samples.filter(([lng, lat]) =>
+      nearestRouteSegment({ lat, lng }, target).distance <= 30
+    );
+    return nearby.length / samples.length;
+  };
+  return overlap(first, second) >= 0.85 && overlap(second, first) >= 0.85;
+}
+
+function averageNoiseExposure(samples, reports, distanceToReport, sensitivity) {
+  const sources = reports.map(report => ({ report, ...sourceProfile(report, sensitivity) }));
+  let total = 0;
+  for (const sample of samples) {
+    for (const { report, radius, weight } of sources) {
+      const distance = distanceToReport([sample], report);
+      if (!Number.isFinite(distance) || distance < 0) continue;
+      total += weight * Math.max(0, 1 - distance / radius);
+    }
+  }
+  return total / samples.length;
+}
+
+/**
  * Returns a relative route penalty (not decibels). Larger values mean
  * greater mapped exposure to potentially noisy OSM features.
  */
@@ -100,18 +131,7 @@ export function computeQuietnessScore(coords, reports, distanceToReport, sensiti
 
   const samples = sampleRoute(coords);
   if (!samples.length) return null;
-  let totalExposure = 0;
-  for (const sample of samples) {
-    let exposure = 0;
-    for (const report of reports) {
-      const distance = distanceToReport([sample], report);
-      if (!Number.isFinite(distance) || distance < 0) continue;
-      const profile = sourceProfile(report, sensitivity);
-      exposure += profile.weight * Math.max(0, 1 - distance / profile.radius);
-    }
-    totalExposure += exposure;
-  }
-  const averageExposure = totalExposure / samples.length;
+  const averageExposure = averageNoiseExposure(samples, reports, distanceToReport, sensitivity);
   return Math.max(0, Math.min(100, Math.round(100 * Math.exp(-1.2 * averageExposure))));
 }
 
@@ -153,9 +173,11 @@ export function computeRouteQuietFeatureBonus(coords, features, distanceToFeatur
  * provide a bounded evidence bonus; no bonus is awarded for unclassified roads.
  */
 export function computeRoutePreference(coords, noiseSources, quietFeatures, distanceToFeature, sensitivity = 2) {
-  const noisePenalty = computeRouteNoisePenalty(coords, noiseSources, distanceToFeature, sensitivity);
+  const samples = sampleRoute(coords, 48, 35);
+  if (!samples.length || !Array.isArray(noiseSources) || typeof distanceToFeature !== 'function') return null;
+  const noisePenalty = 100 * averageNoiseExposure(samples, noiseSources, distanceToFeature, sensitivity);
   const quietBonus = computeRouteQuietFeatureBonus(coords, quietFeatures, distanceToFeature, sensitivity);
-  if (!Number.isFinite(noisePenalty) || quietBonus === null) return null;
+  if (quietBonus === null) return null;
   return {
     noisePenalty,
     quietBonus,

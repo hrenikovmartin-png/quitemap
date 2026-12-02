@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-const routing = source.slice(source.indexOf('async function getFootRoute('), source.indexOf('function minDistanceToReports('));
+const routing = source.slice(source.indexOf('async function getFootRoute('), source.indexOf('function routeNoiseExplanation('));
 
 test('walking routing starts independent HeiGIT, Valhalla and FOSSGIS providers', () => {
   assert.ok(source.includes('api.heigit.org/openrouteservice/v2/directions/foot-walking'));
@@ -31,7 +31,7 @@ test('ordinary routing races providers while quiet routing collects cross-provid
 });
 
 test('all provider geometries pass the same strict regional validation', () => {
-  assert.ok(source.includes('routeInsideKrai(route)?route:null'));
+  assert.ok(source.includes('&&routeInsideKrai(route)'));
   assert.ok(routing.includes('map(toOrsRoute).filter(Boolean)'));
   assert.ok(routing.includes('map(toOsrmRoute).filter(Boolean)'));
   assert.ok(source.includes('Полученный маршрут выходит за пределы области QuietWalk'));

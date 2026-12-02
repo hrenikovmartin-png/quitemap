@@ -42,3 +42,6 @@ jobs:
 
       - name: Run browser smoke test
         run: npm run test:browser
+
+      - name: Run browser smoke test on Vite build
+        run: npm run test:browser -- --dist

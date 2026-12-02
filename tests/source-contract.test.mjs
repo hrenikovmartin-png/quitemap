@@ -19,8 +19,8 @@ test('point checks fail closed until the exact geometry is available', () => {
 });
 
 test('every router response and final selected route is checked against the region', () => {
-  assert.match(source, /routeInsideKrai\(route\)\?route:null/);
-  assert.match(source, /return routeInsideKrai\(route\)\?route:null/);
+  assert.match(source, /&&routeInsideKrai\(route\)/);
+  assert.match(source, /return validRoute\(route\)\?route:null/);
   assert.match(source, /if\(!routeInsideKrai\(chosen\)\)throw Error\(/);
   assert.match(source, /routes\.map\(toOsrmRoute\)\.filter\(Boolean\)/);
 });
@@ -33,7 +33,7 @@ test('camera and map bounds remain constrained to the region', () => {
 });
 
 test('GPS ignores stale and inaccurate fixes and stops on a confirmed outside fix', () => {
-  assert.match(source, /navigator\.geolocation\.watchPosition\(onNavigationPosition/);
+  assert.match(source, /watchPosition\(pos=>\{if\(navSession===session\)onNavigationPosition\(pos\)/);
   assert.match(source, /Date\.now\(\)-pos\.timestamp>20000/);
   assert.match(source, /if\(acc>60\)/);
   assert.match(source, /if\(acc<=35\)[\s\S]{0,180}stopNavigation\(\)/);
@@ -171,8 +171,8 @@ test('quiet-route OSM enrichment has a short wait budget and safely falls back t
 
 
 test('quiet-only OSM corridor data is included in the route explanation', () => {
-  assert.match(source, /reports\.length\|\|autoReports\.length\|\|routeQuietFeatures\.length/);
-  assert.match(source, /тихой инфраструктуры/);
+  assert.match(source, /const quietEvidence=routeQuietFeatures\.map/);
+  assert.match(source, /ближе к /);
   assert.match(source, /routeNoiseExplanation\(base,chosen\)/);
 });
 
@@ -198,10 +198,10 @@ test('quiet routing requests native ORS alternatives and preserves the base rout
 });
 
 test('quiet-route labels only claim a quiet alternative when a different route was selected', () => {
-  assert.match(source, /quietSelected=!!\(quiet&&chosen!==base&&detour>=1\.5\)/);
+  assert.match(source, /quietSelected=quiet&&chosen!==base/);
   assert.match(source, /lastRoute=\{quiet:quietSelected/);
   assert.match(source, /routeTitle'\)\.textContent=quietSelected\?'Тихий маршрут'/);
-  assert.match(source, /ВНИМАНИЕ: подходящий тихий обход по доступным данным не найден/);
+  assert.match(source, /Предложенные варианты почти совпадают с обычным пешим маршрутом/);
 });
 
 test('route provider failures report both ORS and public fallback diagnostics without exposing API keys', () => {
@@ -219,7 +219,7 @@ test('quiet-route detour limits keep the direct-distance value in scope with or 
 
 
 test('stopping GPS navigation invalidates an in-flight automatic reroute', () => {
-  assert.match(source, /async function rerouteFromCurrent\(lat,lon\)[\s\S]*?await buildRoute\(!!oldRoute\.quiet,\(\)=>navActive&&navSession===session\)/);
+  assert.match(source, /async function rerouteFromCurrent\(lat,lon\)[\s\S]*?await buildRoute\(oldRoute\.quietRequested\?\?oldRoute\.quiet,\(\)=>navActive&&navSession===session,nextPoints\)/);
   assert.match(source, /function stopNavigation\(\)\{\s*navSession\+\+;navActive=false/);
 });
 
@@ -234,7 +234,7 @@ test('pedestrian providers race in parallel with a strict total deadline', () =>
   assert.match(source, /routeBuildSequence\+\+;\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.match(source, /const buildId=\+\+routeBuildSequence/);
   assert.match(source, /if\(!isCurrent\(\)\)return/);
-  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds\),8000\)/);
+  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds,\{timeoutSeconds:7,endpoints\}\),8000\)/);
   assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)|AbortSignal\.timeout\(22000\)|AbortSignal\.timeout\(14000\)/);
   assert.doesNotMatch(source, /if\(candidates\.length===1\)/);

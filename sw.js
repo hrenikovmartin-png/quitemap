@@ -1,5 +1,5 @@
 const CACHE_PREFIX='quietwalk-shell-';
-const CACHE_NAME=CACHE_PREFIX+'v11';
+const CACHE_NAME=CACHE_PREFIX+'v12';
 const BASE=self.registration.scope;
 const SHELL=[
   new URL('index.html',BASE).href,
