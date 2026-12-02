@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { routesNearlyCoincide } from '../src/routing/quiet-score.mjs';
 
 // Use shared route links to test actual public pedestrian providers without an
 // API key or a dependency on geocoding. The CI job builds dist before this test.
 const walks = [
+  { city: 'Краснодар · маршрут со скриншота', start: '45.02528,38.97889', end: '45.04123,38.98348' },
   { city: 'Краснодар', start: '45.035,38.975', end: '45.045,38.985' },
   { city: 'Краснодар · запад и центр', start: '45.033,38.939', end: '45.05,38.987' },
   { city: 'Краснодар · восток', start: '45.041,39.037', end: '45.065,39.052' },
@@ -22,6 +25,7 @@ try {
     const page = await browser.newPage({ serviceWorkers: 'block' });
     const errors = [];
     const responses = [];
+    let walkingRoute;
     page.on('pageerror', error => errors.push(error.message));
     page.on('response', response => {
       const provider = providers.get(new URL(response.url()).hostname);
@@ -55,7 +59,18 @@ try {
       const verified = responses.some(({ status, provider }) => status === 200 && result.description.includes(provider));
       const keptWalkingRoute = mode === 'quiet' && result.status.startsWith('Пеший маршрут сохранён');
       assert.ok(verified || keptWalkingRoute, 'Rendered route must come from a successful public pedestrian request');
-      console.log('::notice::' + [city,mode,result.status,result.distance+' км',result.description].join(' | '));
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.click('#downloadGeoBtn')
+      ]);
+      const exported = JSON.parse(await readFile(await download.path(), 'utf8')).features[0];
+      assert.equal(exported.geometry.type, 'LineString');
+      assert.ok(exported.geometry.coordinates.length > 1);
+      if (mode === 'fast') walkingRoute = exported;
+      else if (keptWalkingRoute) assert.deepEqual(exported.geometry, walkingRoute.geometry);
+      else assert.ok(!routesNearlyCoincide(walkingRoute.geometry.coordinates, exported.geometry.coordinates),
+        'The exported quiet route must be visibly distinct from the ordinary walk');
+      console.log('::notice::' + [city,mode,result.status,result.distance+' км',result.duration,result.description].join(' | '));
       assert.deepEqual(errors, []);
     }
     await page.close();
