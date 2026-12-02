@@ -60,11 +60,11 @@ try {
 
   await page.fill('#searchInput', 'TEST_START');
   await page.click('#searchBtn');
-  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('TEST_START'));
+  await page.waitForFunction(() => (document.querySelector('.leaflet-popup-content')?.textContent || '').includes('TEST_START'));
   await page.evaluate(() => window.qwUseSearch());
   await page.fill('#searchInput', 'TEST_END');
   await page.click('#searchBtn');
-  await page.waitForFunction(() => (document.getElementById('searchInput')?.value || '').includes('TEST_END'));
+  await page.waitForFunction(() => (document.querySelector('.leaflet-popup-content')?.textContent || '').includes('TEST_END'));
   await page.evaluate(() => window.qwUseSearch());
   const routeStart = Date.now();
   await page.click('#fastBtn');
