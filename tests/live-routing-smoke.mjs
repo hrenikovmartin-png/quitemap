@@ -8,6 +8,7 @@ import { routesNearlyCoincide } from '../src/routing/quiet-score.mjs';
 // API key or a dependency on geocoding. The CI job builds dist before this test.
 const walks = [
   { city: 'Краснодар · повтор со второго скриншота', start: '45.02547,38.97908', end: '45.04169,38.98293', debug: true },
+  { city: 'Краснодар · те же точки без Valhalla', start: '45.02547,38.97908', end: '45.04169,38.98293', debug: true, fossgisOnly: true },
   { city: 'Краснодар · маршрут со скриншота', start: '45.02528,38.97889', end: '45.04123,38.98348' },
   { city: 'Краснодар', start: '45.035,38.975', end: '45.045,38.985' },
   { city: 'Краснодар · запад и центр', start: '45.033,38.939', end: '45.05,38.987' },
@@ -22,8 +23,9 @@ const server = await preview({ preview: { host: '127.0.0.1', port: 4174, strictP
 let browser;
 try {
   browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-  for (const { city, start, end, debug } of walks) {
+  for (const { city, start, end, debug, fossgisOnly } of walks) {
     const page = await browser.newPage({ serviceWorkers: 'block' });
+    if (fossgisOnly) await page.route('https://valhalla1.openstreetmap.de/**', route => route.abort());
     const errors = [];
     const responses = [];
     const routingTrace = [];
