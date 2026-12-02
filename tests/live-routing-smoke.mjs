@@ -7,6 +7,7 @@ import { routesNearlyCoincide } from '../src/routing/quiet-score.mjs';
 // Use shared route links to test actual public pedestrian providers without an
 // API key or a dependency on geocoding. The CI job builds dist before this test.
 const walks = [
+  { city: 'Краснодар · повтор со второго скриншота', start: '45.02547,38.97908', end: '45.04169,38.98293', debug: true },
   { city: 'Краснодар · маршрут со скриншота', start: '45.02528,38.97889', end: '45.04123,38.98348' },
   { city: 'Краснодар', start: '45.035,38.975', end: '45.045,38.985' },
   { city: 'Краснодар · запад и центр', start: '45.033,38.939', end: '45.05,38.987' },
@@ -21,12 +22,16 @@ const server = await preview({ preview: { host: '127.0.0.1', port: 4174, strictP
 let browser;
 try {
   browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-  for (const { city, start, end } of walks) {
+  for (const { city, start, end, debug } of walks) {
     const page = await browser.newPage({ serviceWorkers: 'block' });
     const errors = [];
     const responses = [];
+    const routingTrace = [];
     let walkingRoute;
     page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.text().startsWith('QuietWalk routing ')) routingTrace.push(message.text().slice('QuietWalk routing '.length));
+    });
     page.on('response', response => {
       const provider = providers.get(new URL(response.url()).hostname);
       if (provider) responses.push({ provider, status: response.status() });
@@ -35,6 +40,7 @@ try {
       responses.length = 0;
       if (mode === 'fast') {
         const query = new URLSearchParams({ start, end, mode });
+        if (debug) query.set('debugRouting','1');
         const response = await page.goto(server.resolvedUrls.local[0] + '?' + query, { waitUntil: 'domcontentloaded' });
         assert.ok(response?.ok(), 'QuietWalk page failed to load');
         await page.waitForFunction(() => document.querySelector('#endLabel').textContent.includes(','));
@@ -54,6 +60,7 @@ try {
         toast: document.querySelector('#toast').textContent
       }));
       console.log(JSON.stringify({ city, mode, responses, ...result }));
+      if (debug && mode === 'quiet') console.log('::notice::Диагностика ' + routingTrace.join(' | '));
       assert.ok(success.includes(result.status) && result.visible && result.distance > 0 && result.distance < 10, JSON.stringify(result));
       assert.match(result.duration, /[1-9]\d*\s*(мин|ч)/);
       const verified = responses.some(({ status, provider }) => status === 200 && result.description.includes(provider));
