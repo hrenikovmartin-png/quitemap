@@ -361,6 +361,7 @@ import { chooseQuietCorridors, followsQuietCorridor, passesWaypointWithoutBacktr
 import { chooseQuietWaypoints } from './src/routing/quiet-waypoints.mjs';
 import { buildOverpassPlacesQuery, buildOverpassRouteQuery, normalizeOSMFeatures, splitOSMFeatures } from './src/data/osm-features.mjs';
 import { getPlaceCell, mergePlaceCells, readPlaceCells } from './src/data/place-cache.mjs';
+import { fetchCentralRoutingData, snapshotCoversRoute } from './src/data/central-routing-data.mjs';
 (()=>{'use strict';
 if(!window.L){
   const status=document.getElementById('mapStatus');
@@ -736,6 +737,11 @@ function cancelRouteBuild(){
  routeBuildSequence++;$('quietBtn').disabled=$('fastBtn').disabled=false;
 }
 let walkingBaseline=null;
+function traceQuietRoute(stage, details){
+ if(new URLSearchParams(location.search).get('debugRouting')==='1'){
+  console.info('QuietWalk routing '+JSON.stringify({stage,...details}));
+ }
+}
 function getMatchingBaseline(start,end){
  if(walkingBaseline?.key!==JSON.stringify([start,end])||Date.now()-walkingBaseline.createdAt>10*60*1000)return null;
  return walkingBaseline.route;
@@ -744,17 +750,22 @@ async function findStreetDetours(start,finish,base,compactBase,maxExtra,features
  const sources=[...reports,...autoReports];
  const corridors=chooseQuietCorridors(compactBase,features,maxExtra,inKrasnodarKrai,
    point=>computeRouteNoisePenalty([point],sources,minDistanceToReportsForOne)*0.25);
+ traceQuietRoute('corridors',{count:corridors.length});
  if(!corridors.length||signal.aborted)return [];
  setStatus('Проверяем обходы по пешеходным участкам…');
  const providers=[...new Set([base.provider,'Valhalla','FOSSGIS'])].filter(Boolean);
  const request=async (corridor,provider,timeout)=>{
   const route=await getFootRoute([start,corridor.entry,corridor.exit,finish],{onlyProvider:provider,signal,timeout});
-  if(route.distance-base.distance>maxExtra||!followsQuietCorridor(route.geometry.coordinates,corridor)){
+  if(route.distance-base.distance>maxExtra){
+   throw Error('Обход слишком длинный');
+  }
+  if(!followsQuietCorridor(route.geometry.coordinates,corridor)){
    throw Error('Маршрут не следует по выбранному участку');
   }
   return {...route,viaQuietStreet:corridor.feature.tags?.name||true};
  };
  const results=await Promise.allSettled(corridors.map((corridor,index)=>request(corridor,providers[index],3500)));
+ traceQuietRoute('corridor-results',{results:results.map(result=>result.status==='fulfilled'?Math.round(result.value.distance):result.reason.message)});
  const detours=results.flatMap(result=>result.status==='fulfilled'?[result.value]:[]);
  // If the secondary service failed, try its untested street once with the
  // service that already returned the ordinary walk for these exact endpoints.
@@ -769,6 +780,7 @@ async function findWaypointDetours(start,finish,base,compactBase,maxExtra,signal
  const sources=[...reports,...autoReports];
  const points=chooseQuietWaypoints(compactBase,routeQuietFeatures,maxExtra,inKrasnodarKrai,
    point=>computeRouteNoisePenalty([point],sources,minDistanceToReportsForOne)*0.25);
+ traceQuietRoute('waypoints',{count:points.length});
  const providers=[...new Set([base.provider,'Valhalla','FOSSGIS'])].filter(Boolean);
  const request=async ({point},provider,budget)=>{
   const route=await getFootRoute([start,point,finish],{onlyProvider:provider,signal,timeout:budget});
@@ -777,6 +789,7 @@ async function findWaypointDetours(start,finish,base,compactBase,maxExtra,signal
  };
  const started=Date.now();
  const results=await Promise.allSettled(points.map((waypoint,index)=>request(waypoint,providers[index],timeout)));
+ traceQuietRoute('waypoint-results',{results:results.map(result=>result.status==='fulfilled'?Math.round(result.value.distance):result.reason.message)});
  const detours=results.flatMap(result=>result.status==='fulfilled'?[result.value]:[]);
  const remaining=timeout-(Date.now()-started);
  if(points.length===2&&results[1].status==='rejected'&&!signal.aborted&&remaining>=700){
@@ -798,7 +811,7 @@ async function buildRoute(quiet,guard=null,routePoints=points){
  const detourDeadline=Date.now()+17500;
  try{
   const a=routePoints[0],b=routePoints[1],start=[a.lng,a.lat],finish=[b.lng,b.lat];
-  let chosen,detour=0,similarAlternative=false,localWays=[];
+  let chosen,detour=0,similarAlternative=false,localWays=[],fallbackReason='',usedLocalData=false;
   const previous=quiet?getMatchingBaseline(start,finish):null;
   let base=previous,native=[];
   const loadContext=route=>loadRouteContext(route.geometry.coordinates).catch(error=>({__error:error}));
@@ -822,18 +835,29 @@ async function buildRoute(quiet,guard=null,routePoints=points){
     if(!isCurrent())return;
     if(context?.__timeout)throw Object.assign(new Error('OSM context lookup exceeded the quiet-route wait budget'),{code:'OSM_CONTEXT_TIMEOUT'});
     if(context?.__error)throw context.__error;
+    if(!context.quietFeatures.length&&!context.noiseSources.length)throw Error('Пустой ответ Overpass');
     routeQuietFeatures=context.quietFeatures;
     autoReports=context.noiseSources;
     drawReports();
     localWays=context.localWays;
-    if(!context.quietFeatures.length&&!context.noiseSources.length)toast('В коридоре маршрута не найдены подходящие объекты OSM; используем доступные отметки и эвристику.');
+    traceQuietRoute('data',{quiet:routeQuietFeatures.length,noise:autoReports.length,localWays:localWays.length});
    }catch(error){
-    routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne(base.geometry.coordinates,feature)<500);
-    autoReports=[];
+    traceQuietRoute('data-failed',{reason:error?.code||'unavailable'});
+    const local=await centralRouteContext(base.geometry.coordinates,controller.signal);
+    if(!isCurrent())return;
+    if(local){
+     routeQuietFeatures=local.quietFeatures;
+     autoReports=local.noiseSources;
+     localWays=local.localWays;
+     usedLocalData=true;
+     traceQuietRoute('local-data',{quiet:routeQuietFeatures.length,noise:autoReports.length,localWays:localWays.length});
+    }else{
+     fallbackReason='Не удалось вовремя получить данные о дорожках и шуме для этого маршрута.';
+     routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne(base.geometry.coordinates,feature)<500);
+     autoReports=[];
+     toast('Данные OSM для этого коридора недоступны. Используем имеющиеся отметки.');
+    }
     drawReports();
-    toast(error?.code==='OSM_CONTEXT_TIMEOUT'
-      ?'Данные OSM ещё загружаются. Построен маршрут по уже доступным отметкам; результаты OSM сохранятся для следующих запросов.'
-      :'Данные OSM для этого коридора недоступны. Маршрут будет построен по имеющимся отметкам и эвристике.');
    }
   }
   if(!quiet){chosen=base;routeQuietFeatures=[];autoReports=[];drawReports()}
@@ -844,15 +868,17 @@ async function buildRoute(quiet,guard=null,routePoints=points){
    const maxExtra=Math.min(high?1500:1000,base.distance*(maxDetour-1));
    const compactBase=simplifyNoiseGeometry(base.geometry.coordinates,120,8);
    const distinct=[];
-   const compactDistinct=[];
+   const seenGeometry=new Set();
+   let overBudget=0;
    const addCandidates=candidates=>{
     for(const candidate of candidates){
-     if(candidate.distance-base.distance>maxExtra)continue;
+     if(candidate.distance-base.distance>maxExtra){overBudget++;continue}
      const geometry=simplifyNoiseGeometry(candidate.geometry.coordinates,120,8);
      if(routesNearlyCoincide(compactBase,geometry)){similarAlternative=true;continue}
-     if(compactDistinct.some(other=>routesNearlyCoincide(other,geometry)))continue;
+     const key=JSON.stringify(geometry);
+     if(seenGeometry.has(key))continue;
+     seenGeometry.add(key);
      distinct.push(candidate);
-     compactDistinct.push(geometry);
     }
    };
    const routeEvidence=route=>{
@@ -860,9 +886,11 @@ async function buildRoute(quiet,guard=null,routePoints=points){
     return computeRoutePreference(compact,[...reports,...autoReports],routeQuietFeatures,minDistanceToReportsForOne,Number($('sensitivity').value));
    };
    const baseEvidence=routeEvidence(base), scores=new Map([[base,baseEvidence?.score]]);
+   traceQuietRoute('baseline',{provider:base.provider,distance:Math.round(base.distance),maxExtra:Math.round(maxExtra),native:native.length,evidence:baseEvidence});
    const preference=route=>{
     if(!scores.has(route)){
      const evidence=routeEvidence(route);
+     traceQuietRoute('candidate',{provider:route.provider,distance:Math.round(route.distance),evidence});
      scores.set(route,evidence&&baseEvidence&&evidence.noisePenalty<=baseEvidence.noisePenalty+2?evidence.score:Infinity);
     }
     return scores.get(route);
@@ -882,6 +910,12 @@ async function buildRoute(quiet,guard=null,routePoints=points){
     addCandidates(fallback);
     chosen=chooseQuietRouteCandidate(base,distinct,preference,3);
    }
+   if(chosen===base&&!fallbackReason){
+    if(distinct.length)fallbackReason='Ни один из найденных обходов не показал заметного преимущества по данным OpenStreetMap.';
+    else if(overBudget)fallbackReason='Найденные обходы превышают допустимую прибавку к пешему маршруту.';
+    else if(similarAlternative)fallbackReason='Предложенные варианты почти совпадают с обычным пешим маршрутом. Подтверждённого более тихого обхода не найдено.';
+    else fallbackReason='Не удалось получить отдельный пешеходный обход.';
+   }
    detour=Math.max(0,(chosen.distance/base.distance-1)*100);
   }
   const quietSelected=quiet&&chosen!==base;
@@ -899,12 +933,11 @@ async function buildRoute(quiet,guard=null,routePoints=points){
   $('routeCard').style.display='block';
   $('routeTitle').textContent=quietSelected?'Тихий маршрут':'Пеший маршрут';
   const providerLabel=chosen.provider==='HeiGIT'?'HeiGIT / OpenRouteService':(chosen.provider||'публичный пешеходный сервис');
-  const fallbackMessage=similarAlternative
-   ?'Предложенные варианты почти совпадают с обычным пешим маршрутом. Подтверждённого более тихого обхода не найдено.'
-   :'Обычный маршрут остаётся на карте. По данным OpenStreetMap более тихий вариант в допустимых пределах не подтверждён.';
+  const fallbackMessage='Обычный маршрут остаётся на карте. '+fallbackReason;
   const street=typeof chosen.viaQuietStreet==='string'?' Через «'+chosen.viaQuietStreet+'».':
     chosen.viaQuietStreet?' Маршрут проходит вдоль выбранного участка из OpenStreetMap.':'';
-  $('routeDesc').textContent=(quietSelected?routeNoiseExplanation(base,chosen)+street:quiet?fallbackMessage:'Пеший маршрут.')+' Маршрутизатор: '+providerLabel+'.';
+  const dataLabel=usedLocalData?' Данные о местности из локальной копии OpenStreetMap.':'';
+  $('routeDesc').textContent=(quietSelected?routeNoiseExplanation(base,chosen)+street:quiet?fallbackMessage:'Пеший маршрут.')+dataLabel+' Маршрутизатор: '+providerLabel+'.';
   $('distance').textContent=km.toFixed(2)+' км';$('duration').textContent=(m=>m>=60?Math.floor(m/60)+' ч '+(m%60)+' мин':m+' мин')(Math.max(1,Math.round(min)));$('detour').textContent=quietSelected?'+'+Math.round(detour)+'%':'—';qwScore(chosen.geometry.coordinates);
   setStatus(quietSelected?'Тихий маршрут построен':quiet?'Пеший маршрут сохранён · более тихий вариант не подтверждён':'Пеший маршрут построен');toast('Маршрут готов. Проверьте его перед выходом.');
  }catch(e){if(!isCurrent())return;console.error(e);toast(e.message+' Попробуйте ещё раз или выберите другие точки.');setStatus('Не удалось построить маршрут')}
@@ -1135,13 +1168,30 @@ async function loadRouteContext(line){
     ?simplifyNoiseGeometry(feature.geometry,60,6):null;
    return {...feature,geometry};
   });
+  normalized=prioritizeRouteFeatures(routeShape,normalized);
+  store.set('osmRouteContextCache',{key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:normalized});
+ }
+ return splitRouteContext(normalized);
+}
+function prioritizeRouteFeatures(routeShape,normalized){
   const nearest=normalized.map(feature=>({feature,distance:minDistanceToReportsForOne(routeShape,feature)}))
     .sort((a,b)=>a.distance-b.distance).map(item=>item.feature);
   const ranked=splitOSMFeatures(nearest);
   const localWays=nearest.filter(feature=>feature.kind==='local-walk'&&feature.geometry).slice(0,120);
-  normalized=[...ranked.quietFeatures.slice(0,100),...ranked.noiseFeatures.slice(0,140),...localWays];
-  store.set('osmRouteContextCache',{key:cacheKey,expiresAt:Date.now()+2*60*60*1000,features:normalized});
- }
+  return [...ranked.quietFeatures.slice(0,100),...ranked.noiseFeatures.slice(0,140),...localWays];
+}
+async function centralRouteContext(line,signal){
+ try{
+  const snapshot=await fetchCentralRoutingData(document.baseURI,AbortSignal.any([signal,AbortSignal.timeout(2000)]));
+  if(!snapshotCoversRoute(snapshot,line))return null;
+  const shape=simplifyNoiseGeometry(line,24,55);
+  const features=snapshot.features.filter(feature=>inKrasnodarKrai(feature.lat,feature.lon)).map(feature=>({
+   ...feature,geometry:feature.geometry?simplifyNoiseGeometry(feature.geometry,60,6):null
+  }));
+  return splitRouteContext(prioritizeRouteFeatures(shape,features));
+ }catch(error){if(signal.aborted)throw error;return null}
+}
+function splitRouteContext(normalized){
  const split=splitOSMFeatures(normalized);
  const quietFeaturesForRoute=split.quietFeatures.slice(0,100);
  const noiseSourcesForRoute=split.noiseFeatures.slice(0,140).map(feature=>({
