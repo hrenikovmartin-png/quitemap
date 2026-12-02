@@ -118,3 +118,22 @@ export function followsQuietCorridor(route, corridor) {
   }
   return matched / fixes.length >= 0.85;
 }
+
+export function passesWaypointWithoutBacktrack(route, waypoint) {
+  const cumulative = measureLine(route);
+  const { distance, along } = project(waypoint, route, cumulative);
+  if (distance > 35 || !Number.isFinite(along)) return false;
+  const positionAt = distanceAlong => {
+    let i = 1;
+    while (i < route.length - 1 && cumulative[i] < distanceAlong) i++;
+    const a = route[i - 1], b = route[i];
+    const width = cumulative[i] - cumulative[i - 1];
+    const t = width > 0 ? (distanceAlong - cumulative[i - 1]) / width : 0;
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
+  for (const offset of [24, 45, 70]) {
+    if (along < offset || along + offset > cumulative.at(-1)) continue;
+    if (haversine(positionAt(along - offset), positionAt(along + offset)) < 14) return false;
+  }
+  return true;
+}

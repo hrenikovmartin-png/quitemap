@@ -357,7 +357,8 @@ import { haversine, bearingBetween, nearestRouteSegment, matchesWalkingEndpoints
 import { createServiceArea, KRASNODAR_CENTER, SERVICE_AREA_STATUS, pointInRing } from './src/navigation/service-area.mjs';
 import { RouteOptionsError, checkRoutingResponse, requestWalkingOptions } from './src/routing/provider-request.mjs';
 import { computeQuietnessScore, computeRouteQuietFeatureBonus, computeRoutePreference, chooseQuietRouteCandidate, routesNearlyCoincide, computeRouteNoisePenalty } from './src/routing/quiet-score.mjs';
-import { chooseQuietCorridors, followsQuietCorridor } from './src/routing/quiet-corridors.mjs';
+import { chooseQuietCorridors, followsQuietCorridor, passesWaypointWithoutBacktrack } from './src/routing/quiet-corridors.mjs';
+import { chooseQuietWaypoints } from './src/routing/quiet-waypoints.mjs';
 import { buildOverpassPlacesQuery, buildOverpassRouteQuery, normalizeOSMFeatures, splitOSMFeatures } from './src/data/osm-features.mjs';
 import { getPlaceCell, mergePlaceCells, readPlaceCells } from './src/data/place-cache.mjs';
 (()=>{'use strict';
@@ -763,6 +764,27 @@ async function findStreetDetours(start,finish,base,compactBase,maxExtra,features
  }
  return detours;
 }
+async function findWaypointDetours(start,finish,base,compactBase,maxExtra,signal,timeout){
+ if(signal.aborted||timeout<700)return [];
+ const sources=[...reports,...autoReports];
+ const points=chooseQuietWaypoints(compactBase,routeQuietFeatures,maxExtra,inKrasnodarKrai,
+   point=>computeRouteNoisePenalty([point],sources,minDistanceToReportsForOne)*0.25);
+ const providers=[...new Set([base.provider,'Valhalla','FOSSGIS'])].filter(Boolean);
+ const request=async ({point},provider,budget)=>{
+  const route=await getFootRoute([start,point,finish],{onlyProvider:provider,signal,timeout:budget});
+  if(!passesWaypointWithoutBacktrack(route.geometry.coordinates,point))throw Error('Разворот у промежуточной точки');
+  return route;
+ };
+ const started=Date.now();
+ const results=await Promise.allSettled(points.map((waypoint,index)=>request(waypoint,providers[index],timeout)));
+ const detours=results.flatMap(result=>result.status==='fulfilled'?[result.value]:[]);
+ const remaining=timeout-(Date.now()-started);
+ if(points.length===2&&results[1].status==='rejected'&&!signal.aborted&&remaining>=700){
+  try{detours.push(await request(points[1],providers[0],remaining))}
+  catch(error){if(signal.aborted)throw error}
+ }
+ return detours;
+}
 async function buildRoute(quiet,guard=null,routePoints=points){
  if(routePoints.length===2&&!routePoints.every(p=>inKrasnodarKrai(p.lat,p.lng))){toast('Обе точки должны быть в области QuietWalk');return}
  if(routePoints.length!==2){toast('Сначала выберите на карте начало и конец');return}
@@ -773,6 +795,7 @@ async function buildRoute(quiet,guard=null,routePoints=points){
  const buildId=++routeBuildSequence;
  const isCurrent=()=>buildId===routeBuildSequence&&!controller.signal.aborted&&(!guard||guard());
  setStatus(quiet?'Ищем альтернативный спокойный путь…':'Строим пеший маршрут…');$('quietBtn').disabled=$('fastBtn').disabled=true;
+ const detourDeadline=Date.now()+17500;
  try{
   const a=routePoints[0],b=routePoints[1],start=[a.lng,a.lat],finish=[b.lng,b.lat];
   let chosen,detour=0,similarAlternative=false,localWays=[];
@@ -850,6 +873,13 @@ async function buildRoute(quiet,guard=null,routePoints=points){
     const detours=await findStreetDetours(start,finish,base,compactBase,maxExtra,[...routeQuietFeatures,...localWays],controller.signal);
     if(!isCurrent())return;
     addCandidates(detours);
+    chosen=chooseQuietRouteCandidate(base,distinct,preference,3);
+   }
+   if(chosen===base){
+    const fallback=await findWaypointDetours(start,finish,base,compactBase,maxExtra,controller.signal,
+      Math.min(3500,detourDeadline-Date.now()));
+    if(!isCurrent())return;
+    addCandidates(fallback);
     chosen=chooseQuietRouteCandidate(base,distinct,preference,3);
    }
    detour=Math.max(0,(chosen.distance/base.distance-1)*100);

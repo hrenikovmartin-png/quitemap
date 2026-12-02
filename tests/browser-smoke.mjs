@@ -44,6 +44,7 @@ try {
   let streetScenario = false;
   let streetRequests = 0;
   let skipQuietSegment = false;
+  let offerWaypointFallback = false;
   await page.route('https://valhalla1.openstreetmap.de/**', route =>
     route.fulfill({ status: 503, json: { error: 'unavailable' } }));
   for (const host of ['maps.mail.ru','overpass.private.coffee']) {
@@ -247,6 +248,12 @@ try {
         : coords;
       await route.fulfill({ json: { code: 'Ok', routes: [
         { distance: 1640, duration: 1100, geometry: { type: 'LineString', coordinates: way }, legs: [] }
+      ] } });
+      return;
+    }
+    if (coords.length === 3 && offerWaypointFallback) {
+      await route.fulfill({ json: { code: 'Ok', routes: [
+        { distance: 1640, duration: 1100, geometry: { type: 'LineString', coordinates: coords }, legs: [] }
       ] } });
       return;
     }
@@ -510,6 +517,14 @@ try {
   await page.waitForFunction(() => document.getElementById('mapStatus')?.textContent.startsWith('Пеший маршрут сохранён'),
     null, { timeout: 14000 });
   if (!streetRequests) throw new Error('The quiet corridor was never requested');
+  offerWaypointFallback = true;
+  await page.click('#quietBtn');
+  await page.waitForFunction(() => document.getElementById('mapStatus')?.textContent === 'Тихий маршрут построен',
+    null, { timeout: 17000 });
+  if ((await page.locator('#routeDesc').textContent()).includes('Тестовый тихий переулок')) {
+    throw new Error('A single point was presented as a verified corridor');
+  }
+  offerWaypointFallback = false;
   skipQuietSegment = false;
   streetRequests = 0;
   await page.click('#quietBtn');

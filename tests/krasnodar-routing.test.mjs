@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createServiceArea } from '../src/navigation/service-area.mjs';
-import { chooseQuietCorridors, followsQuietCorridor } from '../src/routing/quiet-corridors.mjs';
+import { chooseQuietCorridors, followsQuietCorridor, passesWaypointWithoutBacktrack } from '../src/routing/quiet-corridors.mjs';
 import { buildOverpassRouteQuery, normalizeOSMFeatures, splitOSMFeatures } from '../src/data/osm-features.mjs';
 
 const area = createServiceArea(JSON.parse(await readFile(new URL('../krasnodar-service-area.geojson', import.meta.url), 'utf8')));
@@ -85,4 +85,12 @@ test('a provider must follow the mapped segment from the entry towards the exit'
   assert.equal(followsQuietCorridor([base[0],entry,exit,base[1]],corridor),false);
   assert.equal(followsQuietCorridor([base[0],exit,middle,entry,base[1]],corridor),false);
   assert.equal(followsQuietCorridor([base[0],entry,middle,entry,exit,base[1]],corridor),false);
+});
+
+test('single point fallback accepts a through walk and rejects an out-and-back stop', () => {
+  const waypoint = [38.98,45.036];
+  const junction = [38.98,45.035];
+  assert.ok(passesWaypointWithoutBacktrack([base[0],waypoint,base[1]],waypoint));
+  assert.equal(passesWaypointWithoutBacktrack([base[0],junction,waypoint,junction,base[1]],waypoint),false);
+  assert.equal(passesWaypointWithoutBacktrack(base,waypoint),false);
 });
