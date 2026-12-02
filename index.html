@@ -524,22 +524,21 @@ async function getFootRoute(coords,{alternatives=false}={}) {
     return provider(controllers[index].signal).then(route=>({route,index})).finally(()=>clearTimeout(timer));
   });
   if(alternatives){
-    // Quiet-route comparison needs independent graph alternatives from every provider.
-    // Racing and cancelling the slower providers leaves only one network's route,
-    // which often contains no alternatives at all.
-    // Collect alternatives briefly, but do not make the user wait for the slowest
-    // public router. A single valid provider is enough for a safe walking fallback.
-    let allFinished=false;
-    await Promise.race([
-      Promise.allSettled(tasks).then(()=>{allFinished=true}),
-      new Promise(resolve=>setTimeout(resolve,6000))
+    // Wait for the first valid pedestrian route, then allow a short grace window
+    // for other providers to contribute alternatives. Slow mirrors must not hold
+    // the whole quiet-route calculation for a fixed six seconds.
+    const allSettledPromise=Promise.allSettled(tasks);
+    const firstOutcome=await Promise.race([
+      Promise.any(tasks).then(()=> 'first-success',()=> 'all-failed'),
+      allSettledPromise.then(()=> 'all-settled')
     ]);
-    if(!allFinished){
-      controllers.forEach(controller=>{
-        if(!controller.signal.aborted)controller.abort(new DOMException('Окно сбора альтернатив завершено','AbortError'));
-      });
+    if(firstOutcome==='first-success'){
+      await Promise.race([allSettledPromise,new Promise(resolve=>setTimeout(resolve,1800))]);
     }
-    const settled=await Promise.allSettled(tasks);
+    controllers.forEach(controller=>{
+      if(!controller.signal.aborted)controller.abort(new DOMException('Окно сбора альтернатив завершено','AbortError'));
+    });
+    const settled=await allSettledPromise;
     const successful=settled.filter(item=>item.status==='fulfilled').map(item=>item.value);
     if(!successful.length){
       const labels=orsKey?['HeiGIT','Valhalla','FOSSGIS']:['Valhalla','FOSSGIS'];
@@ -690,8 +689,14 @@ async function buildRoute(quiet,guard=null){
   if(quiet){
    setStatus('Анализируем тихие улицы, зелёные зоны и потенциальный шум…');
    try{
-    const context=await contextPromise;
+    let contextTimer;
+    const context=await Promise.race([
+      contextPromise,
+      new Promise(resolve=>{contextTimer=setTimeout(()=>resolve({__timeout:true}),2200)})
+    ]);
+    clearTimeout(contextTimer);
     if(!isCurrent())return;
+    if(context?.__timeout)throw Object.assign(new Error('OSM context lookup exceeded the quiet-route wait budget'),{code:'OSM_CONTEXT_TIMEOUT'});
     if(context?.__error)throw context.__error;
     routeQuietFeatures=context.quietFeatures;
     autoReports=context.noiseSources;
@@ -701,7 +706,9 @@ async function buildRoute(quiet,guard=null){
     routeQuietFeatures=quietFeatures.filter(feature=>minDistanceToReportsForOne(base.geometry.coordinates,feature)<500);
     autoReports=[];
     drawReports();
-    toast('Данные OSM для этого коридора недоступны. Маршрут будет построен по имеющимся отметкам и эвристике.');
+    toast(error?.code==='OSM_CONTEXT_TIMEOUT'
+      ?'Данные OSM ещё загружаются. Построен маршрут по уже доступным отметкам; результаты OSM сохранятся для следующих запросов.'
+      :'Данные OSM для этого коридора недоступны. Маршрут будет построен по имеющимся отметкам и эвристике.');
    }
   }
   if(!quiet){chosen=base;}
@@ -903,11 +910,12 @@ function addPlaceMarker(p,layer){
 window.qwFavorite=id=>{const p=places.find(x=>String(x.id)===String(id));if(!p)return;const exists=favorites.some(f=>String(typeof f==='object'?f.id:f)===String(id));favorites=exists?favorites.filter(f=>String(typeof f==='object'?f.id:f)!==String(id)):[...favorites,{id:p.id,name:p.name,lat:p.lat,lon:p.lon,type:p.type}];store.set('favorites',favorites);renderList();toast(exists?'Удалено из избранного':'Добавлено в избранное')};
 async function requestOverpass(query,timeout=18000){
  const hosts=['https://ovp.dresel.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter'];
- const total=Math.max(1000,Math.min(60000,Number(timeout)||18000));
- const perHost=Math.max(2500,Math.min(9000,total-500));
+ const deadline=Date.now()+Math.max(1000,Math.min(60000,Number(timeout)||18000));
  const controllers=hosts.map(()=>new AbortController());
  const tasks=hosts.map(async(host,index)=>{
-  const timer=setTimeout(()=>controllers[index].abort(new DOMException('Истекло время ожидания Overpass','TimeoutError')),perHost);
+  const remaining=deadline-Date.now();
+  if(remaining<=0)throw new DOMException('Общий лимит времени Overpass исчерпан','TimeoutError');
+  const timer=setTimeout(()=>controllers[index].abort(new DOMException('Истекло время ожидания Overpass','TimeoutError')),Math.min(9000,remaining));
   try{
    const response=await fetch(host,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json'},body:new URLSearchParams({data:query}).toString(),signal:controllers[index].signal,cache:'no-store'});
    if(!response.ok)throw Error('HTTP '+response.status+' от '+new URL(host).hostname);

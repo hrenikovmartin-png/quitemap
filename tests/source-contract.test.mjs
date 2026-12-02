@@ -149,14 +149,24 @@ test('all selected route candidates remain subject to the existing exact regiona
 
 test('failed route-corridor lookup cannot reuse stale automatic noise features from another route', () => {
   assert.match(source, /routeQuietFeatures=quietFeatures\.filter\(feature=>minDistanceToReportsForOne\(base\.geometry\.coordinates,feature\)<500\)/);
-  assert.match(source, /autoReports=\[\];\s*drawReports\(\);\s*toast\('Данные OSM для этого коридора недоступны/);
+  assert.match(source, /autoReports=\[\];\s*drawReports\(\)/);
+  assert.match(source, /error\?\.code==='OSM_CONTEXT_TIMEOUT'/);
+  assert.match(source, /Данные OSM для этого коридора недоступны/);
 });
 
 
-test('Overpass fallback uses a bounded total deadline rather than multiplying timeout by host count', () => {
+test('Overpass mirrors share one strict total deadline, including short caller budgets', () => {
   assert.match(source, /const deadline=Date\.now\(\)\+Math\.max\(1000,Math\.min\(60000,Number\(timeout\)\|\|18000\)\)/);
   assert.match(source, /const remaining=deadline-Date\.now\(\)/);
-  assert.match(source, /AbortSignal\.timeout\(Math\.min\(9000,remaining\)\)/);
+  assert.match(source, /Math\.min\(9000,remaining\)/);
+  assert.doesNotMatch(source, /Math\.max\(2500,Math\.min\(9000,total-500\)\)/);
+});
+
+test('quiet-route OSM enrichment has a short wait budget and safely falls back to available evidence', () => {
+  assert.match(source, /new Promise\(resolve=>\{contextTimer=setTimeout\(\(\)=>resolve\(\{__timeout:true\}\),2200\)\}\)/);
+  assert.match(source, /clearTimeout\(contextTimer\)/);
+  assert.match(source, /OSM_CONTEXT_TIMEOUT/);
+  assert.match(source, /Данные OSM ещё загружаются/);
 });
 
 
@@ -191,7 +201,7 @@ test('quiet-route labels only claim a quiet alternative when a different route w
   assert.match(source, /quietSelected=!!\(quiet&&chosen!==base&&detour>=1\.5\)/);
   assert.match(source, /lastRoute=\{quiet:quietSelected/);
   assert.match(source, /routeTitle'\)\.textContent=quietSelected\?'Тихий маршрут'/);
-  assert.match(source, /Не найден подходящий альтернативный путь с преимуществом/);
+  assert.match(source, /ВНИМАНИЕ: подходящий тихий обход по доступным данным не найден/);
 });
 
 test('route provider failures report both ORS and public fallback diagnostics without exposing API keys', () => {

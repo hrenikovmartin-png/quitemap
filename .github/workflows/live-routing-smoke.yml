@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - fix/parallel-foot-routing-2026-12
+      - fix/router-stability-audit-2026-12
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
