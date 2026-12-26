@@ -123,7 +123,7 @@ test('automatic noise features share the OSM classifier and preserve road/rail m
 
 test('quiet route loads corridor OSM evidence and scores both noise and quiet infrastructure', () => {
   assert.match(source, /buildOverpassRouteQuery/);
-  assert.match(source, /async function loadRouteContext\(line\)/);
+  assert.match(source, /async function loadRouteContext\(line,signal\)/);
   assert.match(source, /normalizeOSMFeatures\(data\.elements,inKrasnodarKrai\)/);
   assert.match(source, /computeRoutePreference\(/);
   assert.match(source, /computeRouteQuietFeatureBonus\(/);
@@ -234,7 +234,7 @@ test('pedestrian providers race in parallel with a strict total deadline', () =>
   assert.match(source, /routeBuildSequence\+\+;\$\('quietBtn'\)\.disabled=\$\('fastBtn'\)\.disabled=false/);
   assert.match(source, /const buildId=\+\+routeBuildSequence/);
   assert.match(source, /if\(!isCurrent\(\)\)return/);
-  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds,\{timeoutSeconds:7,endpoints:routeShape,includeLocalWays:true\}\),8000\)/);
+  assert.match(source, /requestOverpass\(buildOverpassRouteQuery\(bounds,\{timeoutSeconds:7,endpoints:routeShape,includeLocalWays:true\}\),8000,signal\)/);
   assert.match(source, /routeQuietFeatures=context\.quietFeatures;\s*autoReports=context\.noiseSources;\s*drawReports\(\)/);
   assert.doesNotMatch(source, /AbortSignal\.timeout\(25000\)|AbortSignal\.timeout\(22000\)|AbortSignal\.timeout\(14000\)/);
   assert.doesNotMatch(source, /if\(candidates\.length===1\)/);
